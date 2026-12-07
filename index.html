@@ -39,15 +39,18 @@
     <p class="sub">Interactive menus for the HDHub4u bypass &amp; Netflix downloader.
     Static musl build — no glibc or other runtime dependencies needed.</p>
 
-    <a class="btn" href="hdtui-linux-amd64" download>Download binary</a>
+    <a class="btn" href="hdtui-linux-amd64-bundle.tar.gz" download>Download bundle (binary + Python)</a>
+    <a class="btn" href="hdtui-linux-amd64" download style="background:#334155">Binary only</a>
 
-    <code class="box" id="curlbox">curl -LO <span id="base"></span>/hdtui-linux-amd64
-chmod +x hdtui-linux-amd64
-./hdtui-linux-amd64</code>
+    <code class="box" id="curlbox">curl -LO <span id="base"></span>/hdtui-linux-amd64-bundle.tar.gz
+tar xzf hdtui-linux-amd64-bundle.tar.gz
+pip3 install curl-cffi requests --break-system-packages   # + aria2 if available
+chmod +x hdtui-linux-amd64 && ./hdtui-linux-amd64</code>
 
     <p class="meta">
-      v0.1.0 · ELF x86-64, statically linked, 0.7 MB<br>
-      sha256: <code>38107f7cd4d2c6c08102ac23417af74a47eb508845c892b33f0acb2ee75289ad</code>
+      v0.1.0 · ELF x86-64, statically linked<br>
+      binary sha256: <code>38107f7cd4d2c6c08102ac23417af74a47eb508845c892b33f0acb2ee75289ad</code><br>
+      bundle sha256: <code>94d4a0d83880a3cdfcdbbcec972d2fa260ccf61c2a7ebb9e186bfc997ffa51ab</code>
     </p>
   </main>
 <script>
