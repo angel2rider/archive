@@ -143,6 +143,36 @@ fn aria2_available() -> bool {
         .unwrap_or(false)
 }
 
+/// Pull the filename out of a direct URL (R2 disposition param or path tail)
+/// so sibling links serving the same file can be used as mirrors.
+fn url_filename(url: &str) -> String {
+    if let Some(i) = url.find("filename%3D%22") {
+        let rest = &url[i + 13..];
+        if let Some(j) = rest.find("%22") {
+            return rest[..j].to_string();
+        }
+    }
+    let path = url.split('?').next().unwrap_or(url);
+    let tail = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    if tail.is_empty() {
+        "download.bin".to_string()
+    } else {
+        tail.to_string()
+    }
+}
+
+/// Sibling links that serve the exact same file -> aria2c splits across
+/// their hosts (16 connections each instead of 16 total).
+fn mirror_urls(links: &[Link], best_url: &str, limit: usize) -> Vec<String> {
+    let target = url_filename(best_url);
+    links
+        .iter()
+        .filter(|l| l.url != best_url && url_filename(&l.url) == target)
+        .take(limit - 1)
+        .map(|l| l.url.clone())
+        .collect()
+}
+
 fn pause() {
     println!("\nPress Enter to continue...");
     let mut line = String::new();
@@ -192,10 +222,11 @@ fn quality_menu(quality: &Quality, page_url: Option<&str>) -> dialoguer::Result<
             "Back".to_string(),
         ];
         let pick = choose("What now?", &options)?;
+        let mirrors = mirror_urls(&quality.links, &best.url, 3);
         match pick {
             None | Some(4) => return Ok(()),
             Some(0) => {
-                download_url(&best.url, page_url);
+                download_url(&best.url, page_url, &mirrors);
                 pause();
             }
             Some(1) => {
@@ -206,7 +237,7 @@ fn quality_menu(quality: &Quality, page_url: Option<&str>) -> dialoguer::Result<
                     .collect();
                 if let Ok(Some(i)) = choose("Which link?", &items) {
                     let l = &quality.links[i];
-                    download_url(&l.url, page_url);
+                    download_url(&l.url, page_url, &[]);
                     pause();
                 }
             }
@@ -215,8 +246,14 @@ fn quality_menu(quality: &Quality, page_url: Option<&str>) -> dialoguer::Result<
                 println!("{}", if ok { "Copied." } else { "pbcopy failed." });
             }
             Some(3) => {
+                let mut all = vec![best.url.clone()];
+                all.extend(mirrors.iter().cloned());
                 let cmd = if aria2_available() {
-                    format!("aria2c -x 16 -s 16 --continue=true -d downloads '{}'", best.url)
+                    format!(
+                        "aria2c -x 16 --max-connection-per-server 16 --split 32 \
+                         --min-split-size 1M -d downloads {}",
+                        all.iter().map(|u| format!("'{u}'")).collect::<Vec<_>>().join(" ")
+                    )
                 } else {
                     format!("curl -L -C - -o downloads/ '{}' ", best.url)
                 };
@@ -228,18 +265,26 @@ fn quality_menu(quality: &Quality, page_url: Option<&str>) -> dialoguer::Result<
     }
 }
 
-fn download_url(url: &str, referer: Option<&str>) {
+fn download_url(url: &str, referer: Option<&str>, mirrors: &[String]) {
     std::fs::create_dir_all("./downloads").ok();
+    let filename = url_filename(url);
     if aria2_available() {
         let mut cmd = Command::new("aria2c");
-        cmd.args(["-x", "16", "-s", "16", "-k", "1M",
-                  "--continue=true", "--auto-file-renaming=false",
+        cmd.args(["-x", "16", "--max-connection-per-server", "16",
+                  "--split", "32", "--min-split-size", "1M",
+                  "-k", "1M", "--continue=true", "--auto-file-renaming=false",
                   "--file-allocation=none", "--max-tries=5",
-                  "-d", "downloads"]);
+                  "--connect-timeout", "10", "--timeout", "30",
+                  "-d", "downloads", "-o", &filename]);
         if let Some(r) = referer {
             cmd.arg(format!("--referer={r}"));
         }
         cmd.arg(url);
+        for u in mirrors {
+            if u != url {
+                cmd.arg(u);
+            }
+        }
         let status = cmd.status();
         match status {
             Ok(s) if s.success() => println!("\nDownload complete."),

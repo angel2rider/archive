@@ -262,7 +262,7 @@ class HDHubAgent:
             return opt, method, links
 
         results = []
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=12) as pool:
             futures = [pool.submit(work, o) for o in options]
             for fut in as_completed(futures):
                 opt, method, links = fut.result()
@@ -332,19 +332,38 @@ class HDHubAgent:
                 "qualities": out}
 
     # -------------------------------------------------------- download
+    def mirror_urls(self, links, best_url, limit=3):
+        """Other links serving the same file (identical Content-Disposition
+        filename) -> aria2c can split across their hosts, 16 conns each."""
+        target = filename_from_response(best_url)
+        out = []
+        for l in links or []:
+            u = l["url"] if isinstance(l, dict) else l
+            if u != best_url and filename_from_response(u) == target:
+                out.append(u)
+                if len(out) >= limit - 1:
+                    break
+        return out
+
     def download(self, url, referer=None, output_dir="./downloads",
-                 filename=None, task=None):
+                 filename=None, task=None, extra_urls=None):
         """Blocking download (aria2c 16 connections, else curl)."""
         os.makedirs(output_dir, exist_ok=True)
         filename = filename or filename_from_response(url)
         logpath = os.path.join(output_dir, ".dl-task-%s.log" % (task or "cli"))
 
         if shutil.which("aria2c"):
-            cmd = ["aria2c", "-x", "16", "-s", "16", "-k", "1M",
-                   "--continue=true", "--auto-file-renaming=false",
+            cmd = ["aria2c", "-x", "16", "--max-connection-per-server", "16",
+                   "--split", "32", "--min-split-size", "1M",
+                   "-k", "1M", "--continue=true", "--auto-file-renaming=false",
                    "--file-allocation=none", "--max-tries=5",
+                   "--connect-timeout", "10", "--timeout", "30",
                    "-d", output_dir, "-o", filename,
-                   "--referer=" + (referer or url), url]
+                   "--referer=" + (referer or url)]
+            cmd.append(url)
+            for u in (extra_urls or []):
+                if u != url:
+                    cmd.append(u)
         else:
             cmd = ["curl", "-L", "-C", "-", "--retry", "5", "--retry-delay", "3",
                    "-o", os.path.join(output_dir, filename), url]
@@ -422,7 +441,8 @@ class TaskRegistry:
         self.lock = threading.Lock()
         self.tasks = {}
 
-    def start(self, agent, url, referer, output_dir, filename, label):
+    def start(self, agent, url, referer, output_dir, filename, label,
+              extra_urls=None):
         task_id = uuid.uuid4().hex[:8]
         rec = {"id": task_id, "status": "downloading", "url": url,
                "label": label, "output_dir": output_dir,
@@ -432,7 +452,8 @@ class TaskRegistry:
 
         def run():
             result = agent.download(url, referer=referer, output_dir=output_dir,
-                                    filename=filename, task=task_id)
+                                    filename=filename, task=task_id,
+                                    extra_urls=extra_urls)
             with self.lock:
                 rec["status"] = "done" if result["ok"] else "failed"
                 rec["finished"] = int(time.time())
@@ -528,11 +549,13 @@ def make_handler(agent, default_output):
                             chosen = x
                             break
                 best = chosen["best"]
+                mirrors = agent.mirror_urls(chosen.get("links") or [],
+                                            best["url"])
                 rec = registry.start(
                     agent, best["url"], result.get("url") or chosen.get("label"),
                     qs.get("output", default_output),
                     filename_from_response(best["url"]),
-                    chosen["label"])
+                    chosen["label"], extra_urls=mirrors)
                 self._send(202, {"task": rec, "resolved": result})
                 return
 
@@ -670,7 +693,9 @@ def main():
         print(f"[*] best link: [{best['name']}]")
         out = agent.download(best["url"],
                              referer=result.get("url") or chosen.get("label"),
-                             output_dir=args.output)
+                             output_dir=args.output,
+                             extra_urls=agent.mirror_urls(chosen.get("links") or [],
+                                                          best["url"]))
         print("done" if out["ok"] else "FAILED", out["file"])
         sys.exit(0 if out["ok"] else 1)
 

@@ -294,19 +294,25 @@ class HDHub4u:
         return self.resolve_via_archive(movie_title, opt["label"], cache)
 
     # -------------------------------------------------------------- download
-    def download(self, url, filename=None, referer=None):
+    def download(self, url, filename=None, referer=None, extra_urls=None):
+        """Download with aria2c (16 connections per server, split across
+        every mirror of the same file passed in extra_urls), else curl."""
         if not filename:
             filename = filename_from_response(url)
         dest = os.path.join(self.output_dir, filename)
-        print(f"\n[DL] -> {dest}")
 
         if shutil.which("aria2c"):
-            cmd = ["aria2c", "-x", "16", "-s", "16", "-k", "1M",
-                   "--continue=true", "--auto-file-renaming=false",
+            cmd = ["aria2c", "-x", "16", "--max-connection-per-server", "16",
+                   "--split", "32", "--min-split-size", "1M",
+                   "-k", "1M", "--continue=true", "--auto-file-renaming=false",
                    "--file-allocation=none", "--max-tries=5",
+                   "--connect-timeout", "10", "--timeout", "30",
                    "-d", self.output_dir, "-o", filename,
                    "--referer=" + (referer or url)]
             cmd.append(url)
+            for u in (extra_urls or []):
+                if u != url:
+                    cmd.append(u)
             return subprocess.call(cmd) == 0
 
         cmd = ["curl", "-L", "-C", "-", "--retry", "5", "--retry-delay", "3",
