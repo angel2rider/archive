@@ -339,6 +339,12 @@ fn netflix_flow() -> dialoguer::Result<()> {
 #[tokio::main]
 async fn main() {
     let agent = Agent::new();
+    // warm the session while the user reads the menu: live domain, cached
+    // catalog, and open TLS to the hosts the resolve chain always hits
+    {
+        let warm = agent.clone();
+        tokio::spawn(async move { warm.warm().await });
+    }
     loop {
         println!();
         let options = vec![

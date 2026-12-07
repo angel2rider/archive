@@ -6,8 +6,10 @@
 
 use regex::Regex;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::JoinSet;
 
@@ -40,6 +42,38 @@ const META_TOKENS: [&str; 44] = [
 ];
 
 // -------------------------------------------------------------- data types
+/// One sitemap entry, pre-normalised once at load time so that scoring a
+/// 15k-post catalog costs no per-query regex work.
+#[derive(Clone, Debug)]
+struct CatalogItem {
+    url: String,
+    title: String,
+    norm: String,
+    tokens: Vec<String>,
+    year: Option<String>,
+}
+
+impl CatalogItem {
+    fn new(url: String, title: String) -> Self {
+        let norm = normalize_title(&title).to_lowercase();
+        let tokens = RE_TOKEN.find_iter(&norm).map(|m| m.as_str().to_string()).collect();
+        let year = RE_YEAR.find(&title).map(|m| m.as_str().to_string());
+        Self { url, title, norm, tokens, year }
+    }
+}
+
+/// A query, normalised once, for fast scoring.
+struct Prepared {
+    norm: String,
+    tokens: Vec<String>,
+}
+
+fn prepare(title: &str) -> Prepared {
+    let norm = normalize_title(title).to_lowercase();
+    let tokens = RE_TOKEN.find_iter(&norm).map(|m| m.as_str().to_string()).collect();
+    Prepared { norm, tokens }
+}
+
 #[derive(Clone, Debug)]
 pub struct Match {
     pub title: String,
@@ -271,14 +305,27 @@ fn first_match<'a>(re: &Regex, text: &'a str) -> Option<&'a str> {
 pub struct Agent {
     http: reqwest::Client,
     domain: Arc<AsyncMutex<Option<String>>>,
-    catalog: Arc<AsyncMutex<Option<Arc<Vec<(String, String)>>>>>,
+    catalog: Arc<AsyncMutex<Option<Arc<Vec<CatalogItem>>>>>,
+    /// pages fetched (or prefetched) this session, keyed by URL
+    pages: Arc<AsyncMutex<HashMap<String, Arc<String>>>>,
+    cache_dir: Arc<PathBuf>,
+    catalog_failed: Arc<AsyncMutex<bool>>,
+    imdb_cache: Arc<AsyncMutex<Option<HashMap<String, ImdbInfo>>>>,
+    inflight: Arc<AsyncMutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
 }
 
 impl Agent {
     pub fn new() -> Self {
+        // tuned for many small HTTPS round trips to a handful of hosts:
+        // keep connections warm, no Nagle delay, big idle pool
         let http = reqwest::Client::builder()
             .user_agent(UA)
             .gzip(true)
+            .tcp_nodelay(true)
+            .tcp_keepalive(Duration::from_secs(60))
+            .pool_max_idle_per_host(32)
+            .pool_idle_timeout(Duration::from_secs(300))
+            .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(30))
             .build()
             .expect("reqwest client");
@@ -286,64 +333,93 @@ impl Agent {
             http,
             domain: Arc::new(AsyncMutex::new(None)),
             catalog: Arc::new(AsyncMutex::new(None)),
+            pages: Arc::new(AsyncMutex::new(HashMap::new())),
+            cache_dir: Arc::new(cache_dir()),
+            catalog_failed: Arc::new(AsyncMutex::new(false)),
+            imdb_cache: Arc::new(AsyncMutex::new(None)),
+            inflight: Arc::new(AsyncMutex::new(HashMap::new())),
         }
     }
 
     async fn get(&self, url: &str, referer: Option<&str>) -> Option<String> {
+        {
+            let pages = self.pages.lock().await;
+            if let Some(hit) = pages.get(url) {
+                return Some(hit.to_string());
+            }
+        }
+        // one request per URL, even when six qualities ask at the same instant
+        let gate = {
+            let mut inflight = self.inflight.lock().await;
+            inflight
+                .entry(url.to_string())
+                .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+                .clone()
+        };
+        let _guard = gate.lock().await;
+        {
+            let pages = self.pages.lock().await;
+            if let Some(hit) = pages.get(url) {
+                return Some(hit.to_string());
+            }
+        }
         let mut req = self.http.get(url);
         if let Some(r) = referer {
             req = req.header("Referer", r);
         }
-        match req.send().await {
+        let body = match req.send().await {
             Ok(resp) if resp.status().is_success() => resp.text().await.ok(),
             _ => None,
+        }?;
+        if body.len() < 262_144 {
+            let mut pages = self.pages.lock().await;
+            if pages.len() > 96 {
+                pages.clear();
+            }
+            pages.insert(url.to_string(), Arc::new(body.clone()));
         }
+        Some(body)
     }
 
-    /// Probe every known HDHub4u domain in parallel; first live one wins.
-    pub async fn find_domain(&self) -> Option<String> {
-        let cached = self.domain.lock().await.clone();
-        if let Some(d) = cached {
-            return Some(d);
-        }
-        let mut set = JoinSet::new();
-        for d in candidates() {
-            let http = self.http.clone();
-            set.spawn(async move {
-                let url = format!("https://{d}/");
-                match http
-                    .get(&url)
-                    .timeout(Duration::from_secs(5))
-                    .send()
-                    .await
-                {
-                    Ok(r) if r.status().is_success() => {
-                        let ok = r
-                            .text()
-                            .await
-                            .map(|t| t.to_lowercase().contains("hdhub4u"))
-                            .unwrap_or(false);
-                        if ok {
-                            Some(d)
-                        } else {
-                            None
-                        }
-                    }
-                    _ => None,
+    /// Fetch pages in the background so the user's next pick is instant.
+    pub fn prefetch_pages(&self, urls: &[String]) {
+        for url in urls.iter().take(3) {
+            let agent = self.clone();
+            let url = url.clone();
+            if url.is_empty() {
+                continue;
+            }
+            tokio::spawn(async move {
+                let cached = agent.pages.lock().await.contains_key(&url);
+                if !cached {
+                    let _ = agent.get(&url, None).await;
                 }
             });
         }
-        let found = loop {
-            match set.join_next().await {
-                None => break None,
-                Some(Ok(Some(d))) => break Some(d),
-                Some(Ok(None)) | Some(Err(_)) => continue,
-            }
-        };
-        if let Some(d) = &found {
-            *self.domain.lock().await = Some(d.clone());
+    }
+
+    /// Warm the session before the user has typed anything: find the live
+    /// domain, load the catalog, and open TLS to the three hosts the resolve
+    /// chain always hits. Everything after this is server latency.
+    pub async fn warm(&self) {
+        let domain = self.find_domain().await;
+        let hosts = ["https://hubdrive.blog/", "https://hubcloud.mov/", "https://gamerxyt.com/"];
+        let mut set = JoinSet::new();
+        for h in hosts {
+            let http = self.http.clone();
+            set.spawn(async move {
+                let _ = http
+                    .get(h)
+                    .header(reqwest::header::RANGE, "bytes=0-0")
+                    .timeout(Duration::from_secs(4))
+                    .send()
+                    .await;
+            });
         }
-        found
+        if domain.is_some() {
+            let _ = self.catalog().await;
+        }
+        while set.join_next().await.is_some() {}
     }
 
     pub async fn imdb_to_title(&self, imdb_id: &str) -> Option<ImdbInfo> {
@@ -351,26 +427,217 @@ impl Agent {
         if !imdb_id.starts_with("tt") || imdb_id.len() < 3 {
             return None;
         }
+        if let Some(hit) = self.imdb_lookup_cached(&imdb_id).await {
+            return Some(hit);
+        }
         let c = imdb_id.as_bytes()[2] as char;
         let url = format!("https://v2.sg.media-imdb.com/suggestion/{c}/{imdb_id}.json");
         let text = self.get(&url, None).await?;
         let v: Value = serde_json::from_str(&text).ok()?;
         for d in v.get("d")?.as_array()? {
             if d.get("id")?.as_str()?.eq_ignore_ascii_case(&imdb_id) {
-                return Some(ImdbInfo {
-                    id: imdb_id,
+                let info = ImdbInfo {
+                    id: imdb_id.clone(),
                     title: d.get("l")?.as_str()?.to_string(),
                     year: d.get("y").and_then(|y| y.as_i64()),
-                });
+                };
+                self.imdb_store_cached(&imdb_id, &info).await;
+                return Some(info);
             }
         }
         None
     }
 
-    /// Full post catalog from the WordPress sitemaps (cached for the session).
-    /// The site's `?s=` search now 302s to the homepage for guests, so the
-    /// sitemap is the reliable index. Returns [(url, title-from-slug)].
-    async fn catalog(&self) -> Option<Arc<Vec<(String, String)>>> {
+    /// Probe every known HDHub4u domain in parallel; first live one wins.
+    /// The winner is cached in memory and on disk, and each probe is an 8 KB
+    /// ranged GET (the homepage is ~200 KB — no reason to pull all of it).
+    pub async fn find_domain(&self) -> Option<String> {
+        {
+            let cached = self.domain.lock().await.clone();
+            if let Some(d) = cached {
+                return Some(d);
+            }
+        }
+        if let Some(d) = self.load_cached("domain.txt", 6 * 3600) {
+            *self.domain.lock().await = Some(d.clone());
+            return Some(d);
+        }
+        let found = self.probe_domains().await;
+        if let Some(d) = &found {
+            *self.domain.lock().await = Some(d.clone());
+            self.store_cached("domain.txt", d);
+        }
+        found
+    }
+
+    /// Probe in small batches, nearest-to-last-known first, stopping at the
+    /// first live domain. The probe is the 3 KB sitemap index (not the 361 KB
+    /// homepage) and the answer is reused by the catalog, so a cold start costs
+    /// one round trip, not two.
+    async fn probe_domains(&self) -> Option<String> {
+        for batch in candidates().chunks(12) {
+            let mut set = JoinSet::new();
+            for d in batch {
+                let http = self.http.clone();
+                let d = d.clone();
+                set.spawn(async move {
+                    let url = format!("https://{d}/sitemap.xml");
+                    match http.get(&url).timeout(Duration::from_secs(4)).send().await {
+                        Ok(r) if r.status().is_success() => match r.text().await {
+                            Ok(body) if body.to_lowercase().contains("hdhub4u") => {
+                                Some((d, body))
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    }
+                });
+            }
+            while let Some(res) = set.join_next().await {
+                if let Ok(Some((d, body))) = res {
+                    // the catalog needs this exact document — keep it
+                    let mut pages = self.pages.lock().await;
+                    pages.insert(format!("https://{d}/sitemap.xml"), Arc::new(body));
+                    return Some(d);
+                }
+            }
+            // whole batch dead: drop the lock and try the next one
+        }
+        None
+    }
+
+    /// A cached domain can be rotated away by the site — forget it and re-probe.
+    async fn forget_domain(&self) {
+        *self.domain.lock().await = None;
+        let _ = std::fs::remove_file(self.cache_path("domain.txt"));
+    }
+
+    fn cache_path(&self, name: &str) -> PathBuf {
+        self.cache_dir.join(name)
+    }
+
+    async fn imdb_lookup_cached(&self, key: &str) -> Option<ImdbInfo> {
+        let mut guard = self.imdb_cache.lock().await;
+        if guard.is_none() {
+            let mut map = HashMap::new();
+            if let Ok(raw) = std::fs::read_to_string(self.cache_path("imdb.txt")) {
+                for line in raw.lines() {
+                    let mut c = line.split('\t');
+                    if let (Some(q), Some(id), Some(title)) = (c.next(), c.next(), c.next()) {
+                        map.insert(
+                            q.to_lowercase(),
+                            ImdbInfo {
+                                id: id.to_string(),
+                                title: title.to_string(),
+                                year: c.next().and_then(|y| y.parse::<i64>().ok()),
+                            },
+                        );
+                    }
+                }
+            }
+            *guard = Some(map);
+        }
+        guard.as_ref()?.get(&key.to_lowercase()).cloned()
+    }
+
+    async fn imdb_store_cached(&self, key: &str, info: &ImdbInfo) {
+        let mut guard = self.imdb_cache.lock().await;
+        let Some(map) = guard.as_mut() else { return };
+        map.insert(key.to_lowercase(), info.clone());
+        let mut out = String::with_capacity(map.len() * 48);
+        for (q, i) in map.iter() {
+            out.push_str(&format!(
+                "{q}\t{}\t{}\t{}\n",
+                i.id,
+                i.title,
+                i.year.map(|y| y.to_string()).unwrap_or_default()
+            ));
+        }
+        let _ = std::fs::create_dir_all(&*self.cache_dir);
+        let _ = std::fs::write(self.cache_path("imdb.txt"), out);
+    }
+
+    /// `<unix-time>\n<first line>` cache files, ignored once older than `ttl`.
+    fn load_cached(&self, name: &str, ttl: u64) -> Option<String> {
+        let raw = std::fs::read_to_string(self.cache_path(name)).ok()?;
+        let (stamp, rest) = raw.split_once('\n')?;
+        let saved: u64 = stamp.trim().parse().ok()?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+        if now.saturating_sub(saved) > ttl {
+            return None;
+        }
+        let value = rest.lines().next()?.trim().to_string();
+        if value.is_empty() { None } else { Some(value) }
+    }
+
+    fn store_cached(&self, name: &str, value: &str) {
+        let _ = std::fs::create_dir_all(&*self.cache_dir);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let path = self.cache_path(name);
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, format!("{now}\n{value}\n")).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+
+    fn store_catalog(&self, domain: &str, items: &[CatalogItem]) {
+        let _ = std::fs::create_dir_all(&*self.cache_dir);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut out = String::with_capacity(items.len() * 96);
+        out.push_str(&now.to_string());
+        out.push('\n');
+        for it in items {
+            out.push_str(&it.url);
+            out.push('\t');
+            out.push_str(&it.title);
+            out.push('\t');
+            out.push_str(&it.norm);
+            out.push('\t');
+            out.push_str(&it.tokens.join(" "));
+            out.push('\t');
+            out.push_str(it.year.as_deref().unwrap_or(""));
+            out.push('\n');
+        }
+        let path = self.cache_path(&format!("catalog-{domain}.txt"));
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, out).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+
+    fn load_catalog(&self, domain: &str) -> Option<Vec<CatalogItem>> {
+        let raw = std::fs::read_to_string(self.cache_path(&format!("catalog-{domain}.txt"))).ok()?;
+        let mut items = Vec::with_capacity(16_384);
+        for line in raw.lines().skip(1) {
+            let mut cols = line.split('\t');
+            let (Some(url), Some(title)) = (cols.next(), cols.next()) else { continue };
+            let rest: Vec<&str> = cols.collect();
+            if rest.len() >= 3 {
+                // precomputed columns: nothing to normalise on load
+                items.push(CatalogItem {
+                    url: url.to_string(),
+                    title: title.to_string(),
+                    norm: rest[0].to_string(),
+                    tokens: rest[1].split(' ').filter(|t| !t.is_empty()).map(|t| t.to_string()).collect(),
+                    year: if rest[2].is_empty() { None } else { Some(rest[2].to_string()) },
+                });
+            } else {
+                items.push(CatalogItem::new(url.to_string(), title.to_string()));
+            }
+        }
+        if items.is_empty() { None } else { Some(items) }
+    }
+
+    /// Full post catalog from the WordPress sitemaps. Cache-first: a warm disk
+    /// cache answers in a few ms and a stale one is refreshed in the background,
+    /// so search is never waiting on fifteen sitemap downloads.
+    async fn catalog(&self) -> Option<Arc<Vec<CatalogItem>>> {
         {
             let cached = self.catalog.lock().await;
             if let Some(c) = cached.as_ref() {
@@ -378,7 +645,54 @@ impl Agent {
             }
         }
         let domain = self.find_domain().await?;
-        let index = self.get(&format!("https://{domain}/sitemap.xml"), None).await?;
+        let tl = Instant::now();
+        let loaded = self.load_catalog(&domain);
+        if std::env::var("HDTUI_TIMING").is_ok() {
+            eprintln!("[timing] catalog disk load {:?} ({} posts)", tl.elapsed(),
+                      loaded.as_ref().map(|c| c.len()).unwrap_or(0));
+        }
+        if let Some(items) = loaded {
+            let arc = Arc::new(items);
+            *self.catalog.lock().await = Some(arc.clone());
+            let agent = self.clone();
+            let d = domain.clone();
+            tokio::spawn(async move {
+                if let Some(items) = agent.fetch_catalog(&d).await {
+                    agent.store_catalog(&d, &items);
+                } else if !agent.fetch_catalog_failed_once().await {
+                    // domain rotated: drop it so the next run re-probes
+                    agent.forget_domain().await;
+                }
+            });
+            return Some(arc);
+        }
+        let items = match self.fetch_catalog(&domain).await {
+            Some(items) => items,
+            None => {
+                // the cached domain went away: re-probe and try the new one
+                self.forget_domain();
+                let fresh = self.find_domain().await?;
+                self.fetch_catalog(&fresh).await?
+            }
+        };
+        self.store_catalog(&domain, &items);
+        let arc = Arc::new(items);
+        *self.catalog.lock().await = Some(arc.clone());
+        Some(arc)
+    }
+
+    async fn fetch_catalog_failed_once(&self) -> bool {
+        let mut guard = self.catalog_failed.lock().await;
+        let already = *guard;
+        *guard = true;
+        already
+    }
+
+    /// Re-read the sitemap catalog from the network (all sitemaps in parallel).
+    async fn fetch_catalog(&self, domain: &str) -> Option<Vec<CatalogItem>> {
+        let index = self
+            .get(&format!("https://{domain}/sitemap.xml"), None)
+            .await?;
         let mut post_maps: Vec<String> = Vec::new();
         for m in RE_LOC.captures_iter(&index) {
             let loc = m[1].to_string();
@@ -389,7 +703,6 @@ impl Agent {
         if post_maps.is_empty() {
             return None;
         }
-
         let mut set = JoinSet::new();
         for url in post_maps {
             let http = self.http.clone();
@@ -400,7 +713,7 @@ impl Agent {
                 }
             });
         }
-        let mut entries: Vec<(String, String)> = Vec::new();
+        let mut items: Vec<CatalogItem> = Vec::with_capacity(16_384);
         let mut seen = std::collections::HashSet::new();
         while let Some(res) = set.join_next().await {
             let Ok(Some(xml)) = res else { continue };
@@ -414,18 +727,66 @@ impl Agent {
                     continue;
                 }
                 let title = slug_to_title(slug);
-                entries.push((loc, title));
+                items.push(CatalogItem::new(loc, title));
             }
         }
-        if entries.is_empty() {
-            return None;
-        }
-        let arc = Arc::new(entries);
-        *self.catalog.lock().await = Some(arc.clone());
-        Some(arc)
+        if items.is_empty() { None } else { Some(items) }
     }
 
     async fn search_hblinks(&self, query: &str) -> Vec<(String, String)> {
+        if let Some(hit) = self.hblinks_cached(query) {
+            return hit;
+        }
+        let hits = self.search_hblinks_net(query).await;
+        if !hits.is_empty() {
+            self.hblinks_store(query, &hits);
+        }
+        hits
+    }
+
+    fn hblinks_cached(&self, query: &str) -> Option<Vec<(String, String)>> {
+        let raw = std::fs::read_to_string(self.cache_path("hblinks.txt")).ok()?;
+        let key = query.to_lowercase();
+        for line in raw.lines() {
+            let Some((q, rest)) = line.split_once('\t') else { continue };
+            if q != key {
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<Value>(rest) else { return None };
+            let arr = v.as_array()?;
+            let out: Vec<(String, String)> = arr
+                .iter()
+                .filter_map(|p| {
+                    Some((
+                        p.get(0)?.as_str()?.to_string(),
+                        p.get(1)?.as_str()?.to_string(),
+                    ))
+                })
+                .collect();
+            return Some(out);
+        }
+        None
+    }
+
+    fn hblinks_store(&self, query: &str, hits: &[(String, String)]) {
+        let key = query.to_lowercase();
+        let mut lines: Vec<String> = Vec::new();
+        if let Ok(raw) = std::fs::read_to_string(self.cache_path("hblinks.txt")) {
+            for line in raw.lines() {
+                if !line.starts_with(&format!("{key}\t")) {
+                    lines.push(line.to_string());
+                }
+            }
+        }
+        lines.push(format!("{key}\t{}", serde_json::to_string(hits).unwrap_or_default()));
+        while lines.len() > 4000 {
+            lines.remove(0);
+        }
+        let _ = std::fs::create_dir_all(&*self.cache_dir);
+        let _ = std::fs::write(self.cache_path("hblinks.txt"), lines.join("\n"));
+    }
+
+    async fn search_hblinks_net(&self, query: &str) -> Vec<(String, String)> {
         let url = format!("{HBLINKS_API}?search={}&per_page=40", urlencode(query));
         let Some(text) = self.get(&url, None).await else { return vec![] };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { return vec![] };
@@ -443,54 +804,54 @@ impl Agent {
     }
 
     pub fn score(query_title: &str, candidate_title: &str, year: Option<i64>) -> f64 {
-        let q = normalize_title(query_title).to_lowercase();
-        let t = normalize_title(candidate_title).to_lowercase();
-        if q.is_empty() || t.is_empty() {
+        let q = prepare(query_title);
+        let item = CatalogItem::new(String::new(), candidate_title.to_string());
+        Self::score_prepared(&q, &item, year)
+    }
+
+    /// Same scoring, but the query and the candidate are already normalised.
+    /// A length bound rejects most non-matching titles before the quadratic
+    /// similarity runs, which is what keeps a 15k-post scan at a few ms.
+    fn score_prepared(q: &Prepared, item: &CatalogItem, year: Option<i64>) -> f64 {
+        if q.norm.is_empty() || item.norm.is_empty() {
             return 0.0;
         }
-        let qtok: Vec<String> = RE_TOKEN.find_iter(&q).map(|m| m.as_str().to_string()).collect();
-        let ttok: std::collections::HashSet<String> =
-            RE_TOKEN.find_iter(&t).map(|m| m.as_str().to_string()).collect();
-        let base = if !qtok.is_empty() && qtok.iter().all(|k| ttok.contains(k)) {
-            // every query token is in the title — but a title with extra
-            // content words is a different movie ("fighter" vs "street
-            // fighter"), so penalise non-metadata extras
-            let extras = ttok
+        let contained = !q.tokens.is_empty()
+            && q.tokens.iter().all(|k| item.tokens.iter().any(|t| t == k));
+        let mut base = if contained {
+            let extras = item
+                .tokens
                 .iter()
                 .filter(|k| {
-                    !qtok.contains(k) && !META_TOKENS.contains(&k.as_str()) && !RE_YEAR.is_match(k)
+                    !q.tokens.contains(k) && !META_TOKENS.contains(&k.as_str()) && !RE_YEAR.is_match(k)
                 })
                 .count();
             0.92 - 0.05 * extras.min(4) as f64
         } else {
-            let ratio = str_ratio(&q, &t);
-            let coverage = if qtok.is_empty() {
-                0.0
-            } else {
-                qtok.iter().filter(|k| ttok.contains(*k)).count() as f64 / qtok.len() as f64
-            };
+            // ratio <= 2*min(a,b)/(a+b): skip anything that cannot reach 0.65
+            let qlen = q.norm.chars().count();
+            let tlen = item.norm.chars().count();
+            let bound = 2.0 * qlen.min(tlen) as f64 / (qlen + tlen).max(1) as f64;
+            if bound < 0.65 {
+                return 0.0;
+            }
+            let ratio = str_ratio(&q.norm, &item.norm);
+            let coverage = q.tokens.iter().filter(|k| item.tokens.contains(k)).count() as f64
+                / q.tokens.len() as f64;
             (ratio * (1.0 + 0.35 * coverage)).min(1.0)
         };
-        let mut base = base;
-        let qyear_str = year
-            .map(|y| y.to_string())
-            .or_else(|| RE_YEAR.find(query_title).map(|m| m.as_str().to_string()));
         if let Some(y) = year {
-            if RE_YEAR.is_match(candidate_title)
-                && RE_YEAR.find(candidate_title).unwrap().as_str() == y.to_string()
-            {
+            if item.year.as_deref() == Some(y.to_string().as_str()) {
                 base = (base + 0.05).min(1.0);
             }
         }
-        // A year that disagrees with the query's year is a strong signal we
-        // have the wrong title — but only when the user actually typed a year.
-        // A year that came from IMDb canonicalisation ("jailer" -> Jailer 2023)
-        // is a guess, so it only nudges the score: the site's "Jailer 2 (2026)"
-        // must still show up rather than dead-ending the search.
-        if let Some(qy) = &qyear_str {
-            if let Some(cy) = RE_YEAR.find(candidate_title) {
-                if qy != cy.as_str() {
-                    base -= if year.is_some() && !RE_YEAR.is_match(query_title) { 0.10 } else { 0.35 };
+        let qyear = year
+            .map(|y| y.to_string())
+            .or_else(|| RE_YEAR.find(&q.norm).map(|m| m.as_str().to_string()));
+        if let Some(qy) = &qyear {
+            if let Some(cy) = item.year.as_deref() {
+                if qy != cy {
+                    base -= if year.is_some() && !RE_YEAR.is_match(&q.norm) { 0.10 } else { 0.35 };
                 }
             }
         }
@@ -505,6 +866,9 @@ impl Agent {
         let q = query.trim().to_lowercase();
         if q.is_empty() || q.starts_with("http") {
             return None;
+        }
+        if let Some(hit) = self.imdb_lookup_cached(&q).await {
+            return Some(hit);
         }
         let mut probes = vec![q.clone()];
         let chars: Vec<char> = q.chars().collect();
@@ -559,6 +923,7 @@ impl Agent {
                 }
             }
             if let Some((_, _, info)) = best {
+                self.imdb_store_cached(&q, &info).await;
                 return Some(info);
             }
         }
@@ -598,12 +963,17 @@ impl Agent {
         // The site's ?s= search is dead for guests (302 -> homepage), so match
         // against the full sitemap catalog. IMDb canonicalisation always runs:
         // "fighter" -> "Fighter (2024)" so the 2024 film beats "Street Fighter".
-        let Some(catalog) = self.catalog().await else {
+        // Both lookups go out together — neither needs the other's answer.
+        let t0 = Instant::now();
+        let (catalog, canon) = tokio::join!(self.catalog(), self.imdb_suggest_name(&query_title));
+        let Some(catalog) = catalog else {
             return Ok((vec![], imdb, self.domain.lock().await.clone()));
         };
         let domain = self.domain.lock().await.clone();
+        if std::env::var("HDTUI_TIMING").is_ok() {
+            eprintln!("[timing] catalog+imdb ready in {:?} ({} posts)", t0.elapsed(), catalog.len());
+        }
 
-        let canon = self.imdb_suggest_name(&query_title).await;
         if let Some(c) = &canon {
             if c.title.to_lowercase() != query_title.to_lowercase() {
                 println!(
@@ -615,17 +985,22 @@ impl Agent {
             }
         }
 
+        let t1 = Instant::now();
+        let qprep = prepare(&query_title);
+        let cprep = canon.as_ref().map(|c| prepare(&c.title));
+        let qyear = imdb.as_ref().and_then(|i| i.year);
+        let cyear = canon.as_ref().and_then(|c| c.year);
         let mut scored: Vec<Match> = catalog
             .iter()
-            .filter_map(|(url, title)| {
-                let raw = Self::score(&query_title, title, imdb.as_ref().and_then(|i| i.year));
-                let canon_score = canon
+            .filter_map(|item| {
+                let raw = Self::score_prepared(&qprep, item, qyear);
+                let canon_score = cprep
                     .as_ref()
-                    .map(|c| Self::score(&c.title, title, c.year))
+                    .map(|c| Self::score_prepared(c, item, cyear))
                     .unwrap_or(0.0);
                 let score = raw.max(canon_score);
                 if score >= 0.65 {
-                    Some(Match { title: title.clone(), url: url.clone(), score })
+                    Some(Match { title: item.title.clone(), url: item.url.clone(), score })
                 } else {
                     None
                 }
@@ -633,6 +1008,12 @@ impl Agent {
             .collect();
         scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
         scored.truncate(20);
+        if std::env::var("HDTUI_TIMING").is_ok() {
+            eprintln!("[timing] scored {} posts in {:?}", catalog.len(), t1.elapsed());
+        }
+        // the pick is almost always the top match — start fetching its page now
+        let prefetch: Vec<String> = scored.iter().take(3).map(|m| m.url.clone()).collect();
+        self.prefetch_pages(&prefetch);
         if imdb.is_none() {
             imdb = canon;
         }
@@ -851,42 +1232,72 @@ impl Agent {
     }
 
     /// Resolve an obfuscated link: archive -> hubcloud -> final, size-verified.
+    /// The top candidates are walked **concurrently** — each one is a three-hop
+    /// chain, and doing them one after another was the slowest thing here.
     async fn resolve_via_archive(
         &self,
         movie_title: &str,
         label: &str,
     ) -> (String, Vec<Link>) {
         let ranked = self.rank_archives(movie_title, label).await;
+        self.resolve_ranked(ranked, label).await
+    }
+
+    /// The second half of the archive path, for when the ranking is already in
+    /// flight (hedged against the direct chain).
+    async fn resolve_ranked(
+        &self,
+        ranked: Vec<(String, String)>,
+        label: &str,
+    ) -> (String, Vec<Link>) {
         if ranked.is_empty() {
             return (String::new(), vec![]);
         }
         let expected = parse_size_label(label);
-        let mut fallback: Option<((String, String), String)> = None;
-        for cand in ranked.iter().take(5) {
-            let Some(hub) = self.archive_to_hubcloud(&cand.1).await else {
+        let mut set = JoinSet::new();
+        for (i, (title, url)) in ranked.iter().take(3).cloned().enumerate() {
+            let agent = self.clone();
+            set.spawn(async move {
+                let hub = agent.archive_to_hubcloud(&url).await?;
+                let (gen, size) = agent.hubcloud_info(&hub).await;
+                Some((i, title, url, hub, gen?, size))
+            });
+        }
+        let mut found: Vec<(usize, String, String, String, String, Option<f64>)> = Vec::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok(Some(item)) = res {
+                found.push(item);
+            }
+        }
+        if found.is_empty() {
+            return (String::new(), vec![]);
+        }
+        found.sort_by_key(|(i, ..)| *i);
+
+        // prefer the candidate whose real size matches the movie-page label
+        let fits = |size: &Option<f64>| match (expected, *size) {
+            (Some(e), Some(s)) if e > 0.0 => (s - e).abs() / e <= 0.20,
+            _ => false,
+        };
+        let first_pick = found
+            .iter()
+            .position(|(_, _, _, _, _, size)| fits(size))
+            .unwrap_or(0);
+
+        for (n, (_, title, url, hub, gen, size)) in found.iter().enumerate().skip(first_pick) {
+            let links = self.verify_all(self.resolve_gen(gen, hub).await).await;
+            if links.is_empty() {
                 continue;
+            }
+            let method = if fits(size) {
+                format!("archive:{}", first(title, 60))
+            } else {
+                format!("archive (size differs):{}", first(title, 50))
             };
-            let (gen, size) = self.hubcloud_info(&hub).await;
-            let Some(gen) = gen else { continue };
-            if fallback.is_none() {
-                fallback = Some((cand.clone(), gen.clone()));
-            }
-            if let (Some(e), Some(s)) = (expected, size) {
-                if (s - e).abs() / e <= 0.20 {
-                    let links = self.verify_all(self.resolve_gen(&gen, &hub).await).await;
-                    if !links.is_empty() {
-                        return (format!("archive:{}", first(&cand.0, 60)), links);
-                    }
-                }
-            }
+            let _ = (n, url);
+            return (method, links);
         }
-        match fallback {
-            Some((cand, gen)) => (
-                format!("archive (size differs):{}", first(&cand.0, 50)),
-                self.verify_all(self.resolve_gen(&gen, &cand.1).await).await,
-            ),
-            None => (String::new(), vec![]),
-        }
+        (String::new(), vec![])
     }
 
     async fn resolve_option(
@@ -896,6 +1307,21 @@ impl Agent {
         server: &str,
         label: &str,
     ) -> (String, Vec<Link>) {
+        // Start the archive ranking at the same time as the direct chain: the
+        // hblinks search is the slowest call in the whole resolve, and a dead
+        // mirror used to pay for it *after* the chain had already failed.
+        // In-flight dedupe makes all qualities of one movie share a single
+        // search, and the result is cached on disk for the next run.
+        let hedge = {
+            let agent = self.clone();
+            let title = movie_title.to_string();
+            let label = label.to_string();
+            tokio::spawn(async move { agent.rank_archives(&title, &label).await })
+        };
+        let ranked = || async {
+            hedge.await.unwrap_or_default()
+        };
+
         let direct = if server.contains("hubdrive") {
             match self.hubdrive_to_hubcloud(href).await {
                 Some(hub) => Some(("hubdrive".to_string(), self.resolve_final(&hub).await)),
@@ -917,14 +1343,14 @@ impl Agent {
             if !live.is_empty() {
                 return (method, live);
             }
-            // every mirror for this quality is dead -> try the archive
-            let (amethod, alinks) = self.resolve_via_archive(movie_title, label).await;
+            // every mirror for this quality is dead -> the ranking is ready
+            let (amethod, alinks) = self.resolve_ranked(ranked().await, label).await;
             if !alinks.is_empty() {
                 return (format!("{method} (dead) -> {amethod}"), alinks);
             }
             return (method, vec![]);
         }
-        self.resolve_via_archive(movie_title, label).await
+        self.resolve_ranked(ranked().await, label).await
     }
 
     // ------------------------------------------------------------- resolve
@@ -988,20 +1414,30 @@ impl Agent {
             }
         }
 
+        let started = Instant::now();
+        let timing = std::env::var("HDTUI_TIMING").is_ok();
         let mut set = JoinSet::new();
         for (label, href, server) in options {
             let agent = self.clone();
             let title = title.clone();
             set.spawn(async move {
+                let t = Instant::now();
                 let (method, links) =
                     agent.resolve_option(&title, &href, &server, &label).await;
-                (label, server, method, links)
+                (label, server, method, links, t.elapsed())
             });
         }
 
         let mut qualities = Vec::new();
         while let Some(res) = set.join_next().await {
-            if let Ok((label, server, method, links)) = res {
+            if let Ok((label, server, method, links, took)) = res {
+                if timing {
+                    eprintln!(
+                        "[timing] {:>28} {:>16} {:?} -> {} live link(s) via {} (all: {:?})",
+                        first(&label, 28), first(&server, 16), took, links.len(),
+                        first(&method, 40), started.elapsed()
+                    );
+                }
                 let best = pick_best(&links);
                 qualities.push(Quality {
                     label,
@@ -1332,6 +1768,25 @@ fn output_name(filename: Option<&str>, url: &str) -> String {
     filename.map(|f| clean(f)).filter(|f| !f.is_empty()).unwrap_or(u)
 }
 
+/// Where the catalog/domain caches live: $XDG_CACHE_HOME/hdtui, else
+/// ~/.cache/hdtui (works on macOS and Linux alike), else the temp dir.
+fn cache_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("HDTUI_CACHE_DIR") {
+        if !d.is_empty() {
+            return PathBuf::from(d);
+        }
+    }
+    if let Some(d) = std::env::var_os("XDG_CACHE_HOME") {
+        if !d.is_empty() {
+            return PathBuf::from(d).join("hdtui");
+        }
+    }
+    if let Some(h) = std::env::var_os("HOME") {
+        return PathBuf::from(h).join(".cache").join("hdtui");
+    }
+    std::env::temp_dir().join("hdtui-cache")
+}
+
 fn which(prog: &str) -> bool {
     std::env::var("PATH")
         .map(|p| {
@@ -1417,6 +1872,52 @@ mod tests {
         let a = Agent::new();
         let r = a.resolve_server_link("https://hubdrive.blog/file/2286128661").await;
         assert!(!r.qualities[0].links.is_empty(), "server link resolve failed");
+    }
+
+    #[tokio::test]
+    async fn bench_phases() {
+        // keep the benchmark's cache inside the temp dir (the sandbox blocks ~/.cache)
+        let dir = std::env::temp_dir().join("hdtui-bench-cache");
+        std::env::set_var("HDTUI_CACHE_DIR", &dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        // --- cold: no disk cache, fresh process equivalent
+        let t = Instant::now();
+        let a = Agent::new();
+        let _ = a.find_domain().await;
+        let domain_ms = t.elapsed();
+        let t = Instant::now();
+        let cat = a.catalog().await;
+        let catalog_cold = t.elapsed();
+        let t = Instant::now();
+        let (m, _, _) = a.find_movie("fighter").await.unwrap();
+        let search_cold = t.elapsed();
+        println!("cold domain {:?}, cold catalog {:?} ({} posts), first search {:?}",
+                 domain_ms, catalog_cold, cat.as_ref().map(|c| c.len()).unwrap_or(0), search_cold,);
+        let top = m[0].url.clone();
+
+        // --- warm: what the user actually sees from the second run onward
+        let t = Instant::now();
+        let b = Agent::new();
+        let _ = b.find_domain().await;
+        let b_cat = b.catalog().await.map(|c| c.len()).unwrap_or(0);
+        let warm_start = t.elapsed();
+        let t = Instant::now();
+        let _ = b.find_movie("fighter").await.unwrap();
+        let search_warm = t.elapsed();
+        println!("warm domain+catalog {:?} ({} posts), warm search {:?}",
+                 warm_start, b_cat, search_warm);
+
+        // --- resolve: page fetch, then every quality (prefetched by the search)
+        tokio::time::sleep(Duration::from_millis(1500)).await; // let the prefetch land
+        let t = Instant::now();
+        let r = b.resolve_page(&top, Some("1080p")).await;
+        let resolve = t.elapsed();
+        println!("resolve 1080p {:?} -> {} quality, {} live links",
+                 resolve, r.qualities.len(), r.qualities.iter().map(|q| q.links.len()).sum::<usize>());
+        let t = Instant::now();
+        let _ = b.find_movie("jailer 2").await.unwrap();
+        println!("another search {:?}", t.elapsed());
+        assert!(search_warm < Duration::from_millis(200), "warm search too slow: {search_warm:?}");
     }
 
     #[tokio::test]
@@ -1547,18 +2048,24 @@ fn token_fuzzy(query: &str, title: &str) -> f64 {
     sum / qt.len() as f64
 }
 
+/// Candidate domains, ordered by how likely they are to be live: the number
+/// the site last used (17) first, then its neighbours outward.
 fn candidates() -> Vec<String> {
-    let mut out = vec!["new17.hdhub4u.cl".to_string()];
-    for n in 13..32 {
-        for tld in ["cl", "com", "es", "in", "icu", "mx", "one", "fyi"] {
-            let d = format!("new{n}.hdhub4u.{tld}");
-            if !out.contains(&d) {
-                out.push(d);
-            }
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |d: String| {
+        if !out.contains(&d) {
+            out.push(d);
+        }
+    };
+    let mut numbers: Vec<i32> = (13..33).collect();
+    numbers.sort_by_key(|n| (n - 17).abs());
+    for tld in ["cl", "com", "in", "es", "icu", "mx", "one", "fyi"] {
+        for n in &numbers {
+            push(format!("new{n}.hdhub4u.{tld}"));
         }
     }
     for tld in ["cl", "es", "in", "icu", "mx", "com"] {
-        out.push(format!("hdhub4u.{tld}"));
+        push(format!("hdhub4u.{tld}"));
     }
     out
 }

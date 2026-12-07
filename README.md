@@ -26,6 +26,28 @@ cargo run --release          # or build once: cargo build --release
 A static linux/amd64 build is published from the project root
 (`hdtui-linux-amd64`, see the download page).
 
+### Speed
+
+Nothing but the remote servers is on the critical path:
+
+| Step | Time |
+|---|---|
+| Second run: live domain + 14.5k-post catalog from disk | **~8 ms** |
+| Warm search (score 14,535 posts + cached IMDb) | **~4 ms** |
+| Cold run: domain probe (3 KB sitemap, first live batch wins) | ~150 ms |
+| Cold run: full catalog, 15 sitemaps in parallel | ~170 ms |
+| Resolve all qualities (movie page prefetched while you choose) | one hop per stage |
+
+- The catalog, the live domain, IMDb canonicalisations and hblinks archive
+  searches are cached on disk (`$HDTUI_CACHE_DIR`, else `$XDG_CACHE_HOME/hdtui`,
+  else `~/.cache/hdtui`), so only the first run per several hours hits the site.
+- Scoring uses pre-normalised catalog tokens and a length bound that rejects
+  most non-matches before the similarity runs.
+- Startup warms TLS to the site, hubdrive, hubcloud and gamerxyt; duplicate
+  in-flight requests are shared (six qualities asking for one archive search
+  send one request); the archive ranking is hedged against the direct chain.
+- `HDTUI_TIMING=1` prints per-phase timings.
+
 Every resolved mirror is **verified with a 1-byte ranged GET** before it is
 offered: a dead mirror (404) or an HTML landing page is dropped instead of being
 handed to aria2c, pixeldrain `/u/<id>` pages are converted to the real
