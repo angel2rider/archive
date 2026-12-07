@@ -1,0 +1,7 @@
+.cargo/
+target/
+__pycache__/
+.DS_Store
+*.aria2
+netflix-cookies.txt
+downloads/

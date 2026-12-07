@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hdtui — linux/amd64</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #0b0e14; color: #e6e8ee;
+    font: 16px/1.6 -apple-system, "SF Pro Text", Inter, Roboto, sans-serif;
+  }
+  .card {
+    width: min(640px, 92vw); background: #12161f; border: 1px solid #232a38;
+    border-radius: 16px; padding: 40px 44px;
+  }
+  h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
+  h1 span { color: #7dd3fc; }
+  p.sub { margin: 0 0 28px; color: #9aa3b2; }
+  a.btn {
+    display: inline-block; background: #2563eb; color: #fff; text-decoration: none;
+    font-weight: 600; padding: 12px 22px; border-radius: 10px;
+  }
+  a.btn:hover { background: #1d4ed8; }
+  code.box {
+    display: block; margin: 26px 0 8px; padding: 14px 16px;
+    background: #0b0e14; border: 1px solid #232a38; border-radius: 10px;
+    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #a5d6ff;
+    overflow-x: auto; white-space: pre;
+  }
+  .meta { color: #9aa3b2; font-size: 14px; }
+  .meta code { color: #c9d1d9; font-size: 12px; word-break: break-all; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>hdtui <span>· linux/amd64</span></h1>
+    <p class="sub">Interactive menus for the HDHub4u bypass &amp; Netflix downloader.
+    Static musl build — no glibc or other runtime dependencies needed.</p>
+
+    <a class="btn" href="hdtui-linux-amd64" download>Download binary</a>
+
+    <code class="box" id="curlbox">curl -LO <span id="base"></span>/hdtui-linux-amd64
+chmod +x hdtui-linux-amd64
+./hdtui-linux-amd64</code>
+
+    <p class="meta">
+      v0.1.0 · ELF x86-64, statically linked, 0.7 MB<br>
+      sha256: <code>38107f7cd4d2c6c08102ac23417af74a47eb508845c892b33f0acb2ee75289ad</code>
+    </p>
+  </main>
+<script>
+  document.getElementById("base").textContent = location.origin;
+</script>
+</body>
+</html>
