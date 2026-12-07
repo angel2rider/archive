@@ -26,10 +26,12 @@ cargo run --release          # or build once: cargo build --release
 A static linux/amd64 build is published from the project root
 (`hdtui-linux-amd64`, see the download page).
 
-Search is resilient ("teaching" mechanism): scored matching with year-sanity,
-tiered retries with shorter prefixes, and a fuzzy correction layer — a typo
-like "figher" is interpreted through the IMDb suggestion API and retried
-canonically before falling back to the hblinks archive.
+Search uses the site's full sitemap catalog — the WordPress `?s=` search
+currently redirects guests to the homepage, which is why lookups silently
+matched unrelated "recent posts". IMDb canonicalisation always runs, so
+"fighter" resolves to **Fighter (2024)** rather than Street Fighter, and a
+typo like "figher" is interpreted ("The Fighter") before falling back to the
+hblinks archive.
 
 The resolution logic also exists as Python (`hdhub_agent.py`, JSON CLI +
 HTTP API for apps and agents); the Rust TUI no longer uses it.
