@@ -16,14 +16,17 @@ pub const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
 
 const HBLINKS_API: &str = "https://hblinks.lol/wp-json/wp/v2/search";
 
-const FINAL_HOSTS: [&str; 7] = [
+const FINAL_HOSTS: [&str; 10] = [
     "r2.cloudflarestorage.com",
     "r2.dev",
     "pixeldrain",
     "fuckingfast",
     "pixel.hubcloud",
+    "gpdl.hubcloud",
     "t3dl.php",
     "drive.google",
+    "googleusercontent",
+    "workers.dev",
 ];
 
 /// Release metadata words that must not count against a title match.
@@ -48,6 +51,10 @@ pub struct Match {
 pub struct Link {
     pub name: String,
     pub url: String,
+    /// real file name from Content-Disposition once verified
+    pub filename: Option<String>,
+    /// total file size from Content-Range once verified
+    pub size: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -186,6 +193,45 @@ pub fn url_filename(url: &str) -> String {
     } else {
         tail.to_string()
     }
+}
+
+/// `attachment; filename="Movie 1080p.mkv"; filename*=UTF-8''Movie%201080p.mkv`
+fn filename_from_disposition(cd: &str) -> Option<String> {
+    let pick = |key: &str| -> Option<String> {
+        let idx = cd.find(key)?;
+        let rest = &cd[idx + key.len()..];
+        let val = if let Some(stripped) = rest.strip_prefix('*') {
+            let v = stripped.trim_start_matches('=');
+            let v = v.split('\'').last().unwrap_or(v);
+            v.split(';').next().unwrap_or(v).trim().to_string()
+        } else {
+            let v = rest.trim_start_matches('=');
+            v.trim_start_matches('"').split('"').next().unwrap_or(v).to_string()
+        };
+        let decoded = percent_decode(&val);
+        let name = decoded.rsplit('/').next().unwrap_or(&decoded).trim().to_string();
+        if name.is_empty() { None } else { Some(name) }
+    };
+    pick("filename").or_else(|| pick("name"))
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(b) = u8::from_str_radix(hex, 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
 }
 
 /// Sibling links serving the exact same file -> aria2c splits across their
@@ -436,12 +482,15 @@ impl Agent {
                 base = (base + 0.05).min(1.0);
             }
         }
-        // a visible year that disagrees with the query's year is a strong
-        // signal we have the wrong title (Dark Knight vs Dark Tower etc.)
+        // A year that disagrees with the query's year is a strong signal we
+        // have the wrong title — but only when the user actually typed a year.
+        // A year that came from IMDb canonicalisation ("jailer" -> Jailer 2023)
+        // is a guess, so it only nudges the score: the site's "Jailer 2 (2026)"
+        // must still show up rather than dead-ending the search.
         if let Some(qy) = &qyear_str {
             if let Some(cy) = RE_YEAR.find(candidate_title) {
                 if qy != cy.as_str() {
-                    base -= 0.35;
+                    base -= if year.is_some() && !RE_YEAR.is_match(query_title) { 0.10 } else { 0.35 };
                 }
             }
         }
@@ -630,9 +679,95 @@ impl Agent {
             links.push(Link {
                 name: RE_WS.replace_all(&name[1], " ").trim().to_string(),
                 url,
+                filename: None,
+                size: None,
             });
         }
         links
+    }
+
+    /// Turn a mirror's *page* URL into a direct file URL where the host has a
+    /// known API form. pixeldrain `/u/<id>` is an HTML page (and often 404s
+    /// when the file is gone) — `/api/file/<id>?download` is the file.
+    fn normalize_direct_url(url: &str) -> Option<String> {
+        let u = url.trim();
+        if let Some(rest) = u.split("pixeldrain.dev/u/").nth(1) {
+            let id = rest.split(['?', '/', '&']).next().unwrap_or("");
+            if !id.is_empty() {
+                return Some(format!("https://pixeldrain.dev/api/file/{id}?download"));
+            }
+        }
+        // pixeldrain folders cannot be fetched as a file
+        if u.contains("pixeldrain.dev/l/") {
+            return None;
+        }
+        Some(u.to_string())
+    }
+
+    /// A mirror is only offered if a 1-byte ranged GET returns a real file.
+    /// This is what stops a dead/HTML mirror being picked as "best" and handed
+    /// to aria2c, which then 404s or saves an interstitial page.
+    async fn verify_link(&self, mut link: Link) -> Option<Link> {
+        link.url = Self::normalize_direct_url(&link.url)?;
+        let resp = self
+            .http
+            .get(&link.url)
+            .header(reqwest::header::RANGE, "bytes=0-0")
+            .send()
+            .await
+            .ok()?;
+        let status = resp.status();
+        if !(status.is_success() || status == reqwest::StatusCode::PARTIAL_CONTENT) {
+            return None;
+        }
+        let headers = resp.headers();
+        let ctype = headers
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_lowercase();
+        let cdisp = headers
+            .get(reqwest::header::CONTENT_DISPOSITION)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        let size = headers
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit('/').next())
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        // an HTML body without a file name is a landing page, not a download
+        if ctype.starts_with("text/html") && cdisp.is_none() {
+            return None;
+        }
+        // follow redirects to the real file host (gpdl -> workers.dev -> ...)
+        link.url = resp.url().to_string();
+        if let Some(cd) = cdisp {
+            if let Some(f) = filename_from_disposition(&cd) {
+                link.filename = Some(f);
+            }
+        }
+        link.size = size;
+        Some(link)
+    }
+
+    /// Verify every link concurrently, keeping the original order.
+    async fn verify_all(&self, links: Vec<Link>) -> Vec<Link> {
+        if links.is_empty() {
+            return links;
+        }
+        let mut set = JoinSet::new();
+        for (i, l) in links.into_iter().enumerate() {
+            let agent = self.clone();
+            set.spawn(async move { (i, agent.verify_link(l).await) });
+        }
+        let mut ok: Vec<(usize, Link)> = Vec::new();
+        while let Some(res) = set.join_next().await {
+            if let Ok((i, Some(l))) = res {
+                ok.push((i, l));
+            }
+        }
+        ok.sort_by_key(|(i, _)| *i);
+        ok.into_iter().map(|(_, l)| l).collect()
     }
 
     async fn resolve_gen(&self, gen: &str, referer: &str) -> Vec<Link> {
@@ -679,15 +814,20 @@ impl Agent {
         None
     }
 
-    /// Rank hblinks candidates for a quality label (resolution must match).
+    /// Rank hblinks candidates for a quality label: the resolution must match
+    /// AND the title must actually be this movie. Without the title check the
+    /// archive happily hands back a different film ("Fighter (2024)" ->
+    /// "Street Fighter (2026)") — the worst possible bug here.
     async fn rank_archives(
         &self,
         movie_title: &str,
         label: &str,
     ) -> Vec<(String, String)> {
         let want = quality_res(label);
-        let candidates = self.search_hblinks(&normalize_title(movie_title)).await;
-        candidates
+        let norm = normalize_title(movie_title);
+        let mut scored: Vec<(f64, (String, String))> = self
+            .search_hblinks(&norm)
+            .await
             .into_iter()
             .filter(|(t, _)| {
                 let got = quality_res(t);
@@ -697,7 +837,17 @@ impl Agent {
                     _ => true,
                 }
             })
-            .collect()
+            .filter_map(|(t, u)| {
+                let sc = Self::score(&norm, &t, None);
+                if sc >= 0.75 {
+                    Some((sc, (t, u)))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        scored.into_iter().map(|(_, c)| c).collect()
     }
 
     /// Resolve an obfuscated link: archive -> hubcloud -> final, size-verified.
@@ -723,17 +873,17 @@ impl Agent {
             }
             if let (Some(e), Some(s)) = (expected, size) {
                 if (s - e).abs() / e <= 0.20 {
-                    return (
-                        format!("archive:{}", first(&cand.0, 60)),
-                        self.resolve_gen(&gen, &hub).await,
-                    );
+                    let links = self.verify_all(self.resolve_gen(&gen, &hub).await).await;
+                    if !links.is_empty() {
+                        return (format!("archive:{}", first(&cand.0, 60)), links);
+                    }
                 }
             }
         }
         match fallback {
             Some((cand, gen)) => (
-                format!("archive:{}", first(&cand.0, 60)),
-                self.resolve_gen(&gen, &cand.1).await,
+                format!("archive (size differs):{}", first(&cand.0, 50)),
+                self.verify_all(self.resolve_gen(&gen, &cand.1).await).await,
             ),
             None => (String::new(), vec![]),
         }
@@ -746,18 +896,33 @@ impl Agent {
         server: &str,
         label: &str,
     ) -> (String, Vec<Link>) {
-        if server.contains("hubdrive") {
-            if let Some(hub) = self.hubdrive_to_hubcloud(href).await {
-                return ("hubdrive".into(), self.resolve_final(&hub).await);
+        let direct = if server.contains("hubdrive") {
+            match self.hubdrive_to_hubcloud(href).await {
+                Some(hub) => Some(("hubdrive".to_string(), self.resolve_final(&hub).await)),
+                None => None,
             }
-        }
-        if server.contains("hubcloud") {
-            return ("hubcloud".into(), self.resolve_final(href).await);
-        }
-        if server.contains("hubcdn") {
-            if let Some(hub) = self.hubcdn_to_hubcloud(href).await {
-                return ("hubcdn".into(), self.resolve_final(&hub).await);
+        } else if server.contains("hubcloud") {
+            Some(("hubcloud".to_string(), self.resolve_final(href).await))
+        } else if server.contains("hubcdn") {
+            match self.hubcdn_to_hubcloud(href).await {
+                Some(hub) => Some(("hubcdn".to_string(), self.resolve_final(&hub).await)),
+                None => None,
             }
+        } else {
+            None
+        };
+
+        if let Some((method, links)) = direct {
+            let live = self.verify_all(links).await;
+            if !live.is_empty() {
+                return (method, live);
+            }
+            // every mirror for this quality is dead -> try the archive
+            let (amethod, alinks) = self.resolve_via_archive(movie_title, label).await;
+            if !alinks.is_empty() {
+                return (format!("{method} (dead) -> {amethod}"), alinks);
+            }
+            return (method, vec![]);
         }
         self.resolve_via_archive(movie_title, label).await
     }
@@ -881,7 +1046,7 @@ impl Agent {
                 ..Default::default()
             };
         };
-        let links = self.resolve_final(&hub).await;
+        let links = self.verify_all(self.resolve_final(&hub).await).await;
         let best = pick_best(&links);
         ResolveResult {
             url: Some(server_url.into()),
@@ -943,7 +1108,7 @@ impl Agent {
                 }
             }
             let Some(hub) = self.archive_to_hubcloud(url).await else { continue };
-            let links = self.resolve_final(&hub).await;
+            let links = self.verify_all(self.resolve_final(&hub).await).await;
             if links.is_empty() {
                 continue;
             }
@@ -1019,19 +1184,52 @@ impl Agent {
     }
 
     // ------------------------------------------------------------ download
+    /// Download `url` (splitting across `mirrors` of the same file). If that
+    /// fails, each of `fallbacks` is tried in turn — a dead mirror must never
+    /// be the end of the road.
     pub async fn download(
         url: &str,
+        filename: Option<&str>,
         referer: Option<&str>,
         output_dir: &str,
         mirrors: &[String],
+        fallbacks: &[String],
     ) -> Result<String, String> {
         tokio::fs::create_dir_all(output_dir)
             .await
             .map_err(|e| e.to_string())?;
-        let filename = url_filename(url);
+        let name = output_name(filename, url);
+        let mut attempts: Vec<Vec<String>> = vec![std::iter::once(url.to_string())
+            .chain(mirrors.iter().cloned())
+            .collect()];
+        for f in fallbacks {
+            if f != url && !mirrors.contains(f) {
+                attempts.push(vec![f.clone()]);
+            }
+        }
+        let mut last_err = String::from("no download attempt was made");
+        for (i, urls) in attempts.iter().enumerate() {
+            if i > 0 {
+                println!("  retrying with the next mirror...");
+            }
+            match Self::download_once(urls, &name, referer, output_dir).await {
+                Ok(path) => return Ok(path),
+                Err(e) => last_err = e,
+            }
+        }
+        Err(last_err)
+    }
+
+    async fn download_once(
+        urls: &[String],
+        filename: &str,
+        referer: Option<&str>,
+        output_dir: &str,
+    ) -> Result<String, String> {
+        let primary = &urls[0];
         let dest = format!("{output_dir}/{filename}");
         let aria = which("aria2c");
-        if aria {
+        let status = if aria {
             let mut cmd = tokio::process::Command::new("aria2c");
             cmd.args([
                 "-x", "16", "--max-connection-per-server", "16",
@@ -1039,34 +1237,44 @@ impl Agent {
                 "-k", "1M", "--continue=true", "--auto-file-renaming=false",
                 "--file-allocation=none", "--max-tries=5",
                 "--connect-timeout", "10", "--timeout", "30",
-                "-d", output_dir, "-o", &filename,
-                "--referer", referer.unwrap_or(url), url,
+                "-d", output_dir, "-o", filename,
+                "--referer", referer.unwrap_or(primary), primary,
             ]);
-            for u in mirrors {
-                if u != url {
-                    cmd.arg(u);
-                }
+            for u in &urls[1..] {
+                cmd.arg(u);
             }
-            let status = cmd.status().await.map_err(|e| e.to_string())?;
-            if status.success() {
-                Ok(dest)
-            } else {
-                Err("aria2c did not finish successfully".into())
-            }
+            cmd.kill_on_drop(true);
+            cmd.status().await.map_err(|e| e.to_string())?
         } else {
             let mut cmd = tokio::process::Command::new("curl");
             cmd.args(["-L", "-C", "-", "--retry", "5", "--retry-delay", "3",
-                      "-o", &dest, url]);
+                      "-o", &dest, primary]);
             if let Some(r) = referer {
                 cmd.args(["-e", r]);
             }
-            let status = cmd.status().await.map_err(|e| e.to_string())?;
-            if status.success() {
-                Ok(dest)
+            cmd.kill_on_drop(true);
+            cmd.status().await.map_err(|e| e.to_string())?
+        };
+        if !status.success() {
+            return Err(if aria {
+                "aria2c did not finish successfully".to_string()
             } else {
-                Err("curl did not finish successfully".into())
+                "curl did not finish successfully".to_string()
+            });
+        }
+        // a saved landing page is not a movie: reject tiny HTML payloads
+        if let Ok(meta) = tokio::fs::metadata(&dest).await {
+            if meta.len() < 64 * 1024 {
+                if let Ok(bytes) = tokio::fs::read(&dest).await {
+                    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_lowercase();
+                    if head.contains("<html") || head.contains("<!doctype") {
+                        let _ = tokio::fs::remove_file(&dest).await;
+                        return Err("server returned an HTML page, not the file".into());
+                    }
+                }
             }
         }
+        Ok(dest)
     }
 }
 
@@ -1100,6 +1308,28 @@ fn urlencode(s: &str) -> String {
         }
     }
     out
+}
+
+/// Prefer the server's own file name, then the URL's, then a sane default.
+fn output_name(filename: Option<&str>, url: &str) -> String {
+    let clean = |s: &str| -> String {
+        s.chars()
+            .map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c })
+            .collect::<String>()
+            .trim()
+            .to_string()
+    };
+    if let Some(f) = filename {
+        let f = clean(f);
+        if !f.is_empty() && f.contains('.') {
+            return f;
+        }
+    }
+    let u = clean(&url_filename(url));
+    if u.contains('.') && u != "download.bin" {
+        return u;
+    }
+    filename.map(|f| clean(f)).filter(|f| !f.is_empty()).unwrap_or(u)
 }
 
 fn which(prog: &str) -> bool {
@@ -1187,6 +1417,73 @@ mod tests {
         let a = Agent::new();
         let r = a.resolve_server_link("https://hubdrive.blog/file/2286128661").await;
         assert!(!r.qualities[0].links.is_empty(), "server link resolve failed");
+    }
+
+    #[tokio::test]
+    async fn live_download_starts() {
+        // the download path must really pull bytes, with the server's file name
+        let a = Agent::new();
+        let url = "https://new17.hdhub4u.cl/fighter-2024-hindi-webrip-full-movie/";
+        let r = a.resolve_page(url, Some("1080p")).await;
+        let q = r.qualities.iter().find(|q| !q.links.is_empty()).expect("no live links");
+        let best = q.best.clone().expect("no best link");
+        let dir = std::env::temp_dir().join("hdtui-dl-test");
+        let dir_s = dir.to_string_lossy().to_string();
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        println!("downloading {} as {:?}", best.url, best.filename);
+        let task = tokio::spawn(async move {
+            Agent::download(&best.url, best.filename.as_deref(), Some(url), &dir_s, &[], &[]).await
+        });
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        task.abort();
+        let mut entries = tokio::fs::read_dir(&dir).await.expect("no output dir");
+        let mut biggest: u64 = 0;
+        let mut names = Vec::new();
+        while let Ok(Some(e)) = entries.next_entry().await {
+            let m = e.metadata().await.unwrap();
+            names.push(e.file_name().to_string_lossy().to_string());
+            biggest = biggest.max(m.len());
+        }
+        println!("partial files: {names:?} ({biggest} bytes)");
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        assert!(biggest > 1_000_000, "download did not pull data: {biggest} bytes");
+        assert!(
+            names.iter().any(|n| n.ends_with(".mkv")),
+            "wrong file name: {names:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn live_jailer_short_query() {
+        // "jailer" must still surface the site's Jailer 2 post instead of
+        // dead-ending because IMDb canonicalised to Jailer (2023)
+        let a = Agent::new();
+        let (matches, _, _) = a.find_movie("jailer").await.expect("find_movie");
+        for m in matches.iter().take(3) {
+            println!("  {:.2} {} -> {}", m.score, m.title, m.url);
+        }
+        assert!(!matches.is_empty(), "jailer dead-ended");
+        assert!(matches[0].url.contains("jailer"), "top: {}", matches[0].url);
+    }
+
+    #[tokio::test]
+    async fn live_links_are_downloadable() {
+        // every link offered for a quality must answer a ranged GET with a file
+        let a = Agent::new();
+        let url = "https://new17.hdhub4u.cl/fighter-2024-hindi-webrip-full-movie/";
+        let r = a.resolve_page(url, Some("1080p")).await;
+        assert!(r.error.is_none(), "resolve error: {:?}", r.error);
+        for q in &r.qualities {
+            println!("{} -> {} link(s) via {}", q.label, q.links.len(), q.resolved_via);
+            for l in &q.links {
+                println!("   [{}] {} ({:?})", l.name, l.url, l.filename);
+                let agent = Agent::new();
+                let ok = agent
+                    .verify_link(l.clone())
+                    .await;
+                assert!(ok.is_some(), "offered a dead link: {}", l.url);
+            }
+        }
     }
 
     #[tokio::test]

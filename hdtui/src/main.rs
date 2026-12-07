@@ -120,7 +120,7 @@ async fn resolve_flow(result: agent::ResolveResult) -> dialoguer::Result<()> {
 async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialoguer::Result<()> {
     if quality.links.is_empty() {
         println!(
-            "\n[!] '{}' via {} resolved but returned no links.\n",
+            "\n[!] '{}' via {} resolved but every mirror is dead (checked live).\n",
             quality.label, quality.server
         );
         return Ok(());
@@ -138,7 +138,12 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
         );
         for l in &quality.links {
             let mark = if l.url == best.url { "  <-- best" } else { "" };
-            println!("  - [{}] {}{}", l.name, l.url, mark);
+            let file = l
+                .filename
+                .as_deref()
+                .map(|f| format!("  ({f})"))
+                .unwrap_or_default();
+            println!("  - [{}] {}{}{}", l.name, l.url, file, mark);
         }
         let mirrors = agent::mirror_urls(&quality.links, &best.url, 3);
         let options = vec![
@@ -152,7 +157,8 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
         match pick {
             None | Some(4) => return Ok(()),
             Some(0) => {
-                do_download(&best.url, page_url, &mirrors).await;
+                let fallbacks = other_urls(&quality.links, &best.url, &mirrors);
+                do_download(&best.url, best.filename.as_deref(), page_url, &mirrors, &fallbacks).await;
                 pause();
             }
             Some(1) => {
@@ -163,7 +169,8 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
                     .collect();
                 if let Ok(Some(i)) = choose("Which link?", &items) {
                     let l = &quality.links[i];
-                    do_download(&l.url, page_url, &[]).await;
+                    let fallbacks = other_urls(&quality.links, &l.url, &[]);
+                    do_download(&l.url, l.filename.as_deref(), page_url, &[], &fallbacks).await;
                     pause();
                 }
             }
@@ -197,8 +204,23 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
     }
 }
 
-async fn do_download(url: &str, referer: Option<&str>, mirrors: &[String]) {
-    match agent::Agent::download(url, referer, "./downloads", mirrors).await {
+/// Every other live link of the quality, tried in order if the first fails.
+fn other_urls(links: &[agent::Link], best: &str, mirrors: &[String]) -> Vec<String> {
+    links
+        .iter()
+        .map(|l| l.url.clone())
+        .filter(|u| u != best && !mirrors.contains(u))
+        .collect()
+}
+
+async fn do_download(
+    url: &str,
+    filename: Option<&str>,
+    referer: Option<&str>,
+    mirrors: &[String],
+    fallbacks: &[String],
+) {
+    match agent::Agent::download(url, filename, referer, "./downloads", mirrors, fallbacks).await {
         Ok(path) => println!("\nDownload complete -> {path}"),
         Err(e) => println!("\nDownload failed: {e}"),
     }
@@ -238,11 +260,19 @@ async fn find_movie_flow(agent: &Agent) -> dialoguer::Result<()> {
 
 async fn page_url_flow(agent: &Agent) -> dialoguer::Result<()> {
     let url = ask("Movie page URL")?;
-    if url.trim().is_empty() {
+    let url = url.trim().to_string();
+    if url.is_empty() {
+        return Ok(());
+    }
+    // a movie *name* belongs in the search menu, not here
+    if !url.starts_with("http") {
+        println!(
+            "\n[!] \"{url}\" is not a URL — use \"Find a movie / show\" to search by name.\n"
+        );
         return Ok(());
     }
     println!("Resolving every quality concurrently...");
-    resolve_flow(agent.resolve_page(url.trim(), None).await).await
+    resolve_flow(agent.resolve_page(&url, None).await).await
 }
 
 async fn server_link_flow(agent: &Agent) -> dialoguer::Result<()> {

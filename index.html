@@ -46,11 +46,11 @@ chmod +x hdtui-linux-amd64 && ./hdtui-linux-amd64
 apt install aria2   # optional: enables the 32-connection mirror-split downloads</code>
 
     <p class="meta">
-      v0.4.0 · ELF x86-64, statically linked — fully standalone, no Python/pip.
-      Searches the site's full sitemap catalog (the ?s= search is disabled for
-      guests), with IMDb canonicalisation so "fighter" finds <b>Fighter (2024)</b>,
-      not Street Fighter.<br>
-      sha256: <code>57e96f67f8084ddff9714a3f7a720f83a57945f016d9734bb0c94fd2dbd93338</code>
+      v0.5.0 · ELF x86-64, statically linked — fully standalone, no Python/pip.
+      Every mirror is verified with a ranged GET before it is offered, dead ones
+      are dropped (archive fallback instead), and downloads retry the next mirror
+      with the server's real file name.<br>
+      sha256: <code>5231d9bfc665cba66da355501e31e425986ba115e3b370fd441b2ebb8adb894e</code>
     </p>
   </main>
 <script>

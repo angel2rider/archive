@@ -26,6 +26,17 @@ cargo run --release          # or build once: cargo build --release
 A static linux/amd64 build is published from the project root
 (`hdtui-linux-amd64`, see the download page).
 
+Every resolved mirror is **verified with a 1-byte ranged GET** before it is
+offered: a dead mirror (404) or an HTML landing page is dropped instead of being
+handed to aria2c, pixeldrain `/u/<id>` pages are converted to the real
+`/api/file/<id>` download, and a quality whose mirrors are all dead falls back to
+the archive. If a download still fails, the next mirror of the same quality is
+tried, and the file is saved under the server's own name
+(`Fighter.2024.1080p...mkv`, not `negn6f`).
+
+Archive fallback matches the title as well as the quality — without that check
+it once offered *Street Fighter (2026)* for *Fighter (2024)*.
+
 Search uses the site's full sitemap catalog — the WordPress `?s=` search
 currently redirects guests to the homepage, which is why lookups silently
 matched unrelated "recent posts". IMDb canonicalisation always runs, so
