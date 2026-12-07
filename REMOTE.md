@@ -1,6 +1,10 @@
-# Remote quick start
-# 1. aria2c (optional, fast downloads) + the Chrome TLS fingerprint lib:
-#      pip3 install curl-cffi requests --break-system-packages   # or --user
-#      (apt/brew install aria2 if you want 16-connection downloads)
-# 2. chmod +x hdtui-linux-amd64 && ./hdtui-linux-amd64
-# hdtui drives hdhub_agent.py, which imports hdhub4u_bypass.py — keep all three files together.
+# Remote quick start (standalone binary — no Python, no pip)
+
+    chmod +x hdtui-linux-amd64
+    ./hdtui-linux-amd64
+
+Optional but recommended for 16-connection/mirror-split downloads:
+
+    apt install aria2        # or: brew install aria2 / dnf install aria2
+
+Netflix menus additionally need the project folder (download-netflix.sh + yt-dlp).

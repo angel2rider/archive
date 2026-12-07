@@ -11,14 +11,11 @@ Two separate tools in one folder:
 
 ## hdtui (Rust interactive menu tool)
 
-`hdtui/` is a Rust CLI that wraps every function of this folder in
-interactive menus: search a movie by name or IMDb id, pick a match, pick a
-quality, browse the resolved direct links, download with aria2c, copy links /
-aria2c commands to the clipboard, resolve server links and movie-page URLs,
-drive the Netflix downloader, and start the JSON API server.
-
-The resolution logic stays in `hdhub_agent.py` (it speaks JSON); the Rust tool
-drives it and renders the menus — one implementation of the bypass, two frontends.
+`hdtui/` is a **fully standalone Rust binary** — the entire bypass chain
+(domain probing, site search, IMDb resolution, hubdrive → hubcloud → gamerxyt
+unwinding, hblinks archive fallback, mirror-split aria2c downloads) is ported
+natively (`src/agent.rs`). No Python, no pip: the binary plus optional aria2c
+is all a machine needs.
 
 ```bash
 cd /Users/thegt/netflix-downloader/hdtui
@@ -26,13 +23,23 @@ cargo run --release          # or build once: cargo build --release
 ./target/release/hdtui
 ```
 
+A static linux/amd64 build is published from the project root
+(`hdtui-linux-amd64`, see the download page).
+
+Search is resilient ("teaching" mechanism): scored matching with year-sanity,
+tiered retries with shorter prefixes, and a fuzzy correction layer — a typo
+like "figher" is interpreted through the IMDb suggestion API and retried
+canonically before falling back to the hblinks archive.
+
+The resolution logic also exists as Python (`hdhub_agent.py`, JSON CLI +
+HTTP API for apps and agents); the Rust TUI no longer uses it.
+
 Menus:
 
-1. **Find a movie / show** — type a name or IMDb id → scored matches → quality menu (label, server, link count, best server) → per-link actions: download best (aria2c 16 connections, curl fallback), download a specific link, copy URL / ready-made aria2c command to clipboard
+1. **Find a movie / show** — type a name or IMDb id → scored matches → quality menu (label, server, link count, best server) → per-link actions: download best (aria2c 16 connections per server, split across every mirror of the same file), download a specific link, copy URL / ready-made aria2c command to clipboard
 2. **Resolve a movie page URL** — same quality/link menus for a pasted HDHub4u URL
 3. **Resolve a server link** — paste a hubdrive / hubcloud / hubcdn link directly
-4. **Netflix download** — paste a netflix.com/title URL, pick quality (best/2160/1440/1080/720), optional season/episode, runs `download-netflix.sh`
-5. **Start the JSON API server** — runs `hdhub_agent.py serve` (Ctrl+C to stop)
+4. **Netflix download** — paste a netflix.com/title URL, pick quality (best/2160/1440/1080/720), optional season/episode, runs `download-netflix.sh` (needs the project folder + yt-dlp)
 
 Esc / Ctrl+C at any menu goes back one level; Esc at the main menu quits.
 

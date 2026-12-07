@@ -42,14 +42,14 @@
     <a class="btn" href="hdtui-linux-amd64" download>Download binary</a>
 
     <code class="box" id="curlbox">curl -O <span id="base"></span>/hdtui-linux-amd64
-curl -O <span id="base2"></span>/hdhub_agent.py
-curl -O <span id="base3"></span>/hdhub4u_bypass.py
-pip3 install curl-cffi requests --break-system-packages
-chmod +x hdtui-linux-amd64 && ./hdtui-linux-amd64</code>
+chmod +x hdtui-linux-amd64 && ./hdtui-linux-amd64
+apt install aria2   # optional: enables the 32-connection mirror-split downloads</code>
 
     <p class="meta">
-      v0.2.0 · ELF x86-64, statically linked — multi-mirror aria2c (16 conns per server)<br>
-      binary sha256: <code>98bedc805dd5eceb61ffd245cddf3bee318c4b5d9591e95b6bde612afacfe95e</code>
+      v0.3.0 · ELF x86-64, statically linked — fully standalone: the whole
+      resolver is Rust, no Python/pip needed. Menus: search (name / IMDb id /
+      typos) → quality → links → download.<br>
+      sha256: <code>b25ccbe8580833c3c6d3469807605807046ee1984f6e7678cd2916573cb6faec</code>
     </p>
   </main>
 <script>

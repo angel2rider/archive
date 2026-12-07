@@ -1,13 +1,15 @@
 [package]
 name = "hdtui"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
-description = "Interactive menus for the HDHub4u bypass and Netflix downloader"
+description = "Standalone interactive menus for the HDHub4u bypass and Netflix downloader"
 
 [dependencies]
 dialoguer = "0.11"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "json", "charset"] }
+regex = "1"
 
 [profile.release]
 opt-level = 2
