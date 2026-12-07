@@ -26,6 +26,16 @@ const FINAL_HOSTS: [&str; 7] = [
     "drive.google",
 ];
 
+/// Release metadata words that must not count against a title match.
+const META_TOKENS: [&str; 44] = [
+    "hindi", "english", "tamil", "telugu", "malayalam", "kannada", "punjabi",
+    "dual", "audio", "webrip", "web", "dl", "webdl", "ds4k", "hdrip", "bluray",
+    "full", "movie", "series", "season", "episode", "ep", "org", "dubbed",
+    "x264", "x265", "hevc", "avc", "esub", "esubs", "imax", "hdr", "sdr",
+    "multi", "aac", "10bit", "480p", "720p", "1080p", "2160p", "4k", "uncut",
+    "remastered", "dub",
+];
+
 // -------------------------------------------------------------- data types
 #[derive(Clone, Debug)]
 pub struct Match {
@@ -92,7 +102,6 @@ static RE_SIZE_LABEL: LazyLock<Regex> = re!(r"(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)");
 static RE_HUBCLOUD_SIZE: LazyLock<Regex> = re!(r"(?i)File Size[^0-9]{0,80}([\d.]+)\s*(TB|GB|MB|KB)");
 static RE_ANCHOR: LazyLock<Regex> =
     re!(r#"(?s)<a\s+([^>]*?)href="([^"]+)"([^>]*)>(.*?)</a>"#);
-static RE_ARIA: LazyLock<Regex> = re!(r#"aria-label="([^"]+)""#);
 static RE_DL_NAME: LazyLock<Regex> = re!(r"(?i)Download\s*\[([^\]]+)\]");
 static RE_QUALITY_LABEL: LazyLock<Regex> = re!(r"\d{3,4}p|4K|2160p");
 static RE_H1: LazyLock<Regex> = re!(r"(?s)<h1[^>]*>(.*?)</h1>");
@@ -100,6 +109,7 @@ static RE_TITLE: LazyLock<Regex> = re!(r"(?s)<title>(.*?)</title>");
 static RE_YEAR: LazyLock<Regex> = re!(r"\b(19|20)\d{2}\b");
 static RE_TOKEN: LazyLock<Regex> = re!(r"[a-z0-9]+");
 static RE_JS_URL: LazyLock<Regex> = re!(r"(?i)^javascript");
+static RE_LOC: LazyLock<Regex> = re!(r"<loc>\s*([^<\s]+)\s*</loc>");
 
 // ---------------------------------------------------------------- utilities
 pub fn clean_text(s: &str) -> String {
@@ -215,6 +225,7 @@ fn first_match<'a>(re: &Regex, text: &'a str) -> Option<&'a str> {
 pub struct Agent {
     http: reqwest::Client,
     domain: Arc<AsyncMutex<Option<String>>>,
+    catalog: Arc<AsyncMutex<Option<Arc<Vec<(String, String)>>>>>,
 }
 
 impl Agent {
@@ -228,6 +239,7 @@ impl Agent {
         Self {
             http,
             domain: Arc::new(AsyncMutex::new(None)),
+            catalog: Arc::new(AsyncMutex::new(None)),
         }
     }
 
@@ -309,6 +321,64 @@ impl Agent {
         None
     }
 
+    /// Full post catalog from the WordPress sitemaps (cached for the session).
+    /// The site's `?s=` search now 302s to the homepage for guests, so the
+    /// sitemap is the reliable index. Returns [(url, title-from-slug)].
+    async fn catalog(&self) -> Option<Arc<Vec<(String, String)>>> {
+        {
+            let cached = self.catalog.lock().await;
+            if let Some(c) = cached.as_ref() {
+                return Some(c.clone());
+            }
+        }
+        let domain = self.find_domain().await?;
+        let index = self.get(&format!("https://{domain}/sitemap.xml"), None).await?;
+        let mut post_maps: Vec<String> = Vec::new();
+        for m in RE_LOC.captures_iter(&index) {
+            let loc = m[1].to_string();
+            if loc.contains("post-sitemap") {
+                post_maps.push(loc);
+            }
+        }
+        if post_maps.is_empty() {
+            return None;
+        }
+
+        let mut set = JoinSet::new();
+        for url in post_maps {
+            let http = self.http.clone();
+            set.spawn(async move {
+                match http.get(&url).send().await {
+                    Ok(r) if r.status().is_success() => r.text().await.ok(),
+                    _ => None,
+                }
+            });
+        }
+        let mut entries: Vec<(String, String)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(res) = set.join_next().await {
+            let Ok(Some(xml)) = res else { continue };
+            for m in RE_LOC.captures_iter(&xml) {
+                let loc = m[1].to_string();
+                if !seen.insert(loc.clone()) {
+                    continue;
+                }
+                let slug = loc.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+                if slug.is_empty() {
+                    continue;
+                }
+                let title = slug_to_title(slug);
+                entries.push((loc, title));
+            }
+        }
+        if entries.is_empty() {
+            return None;
+        }
+        let arc = Arc::new(entries);
+        *self.catalog.lock().await = Some(arc.clone());
+        Some(arc)
+    }
+
     async fn search_hblinks(&self, query: &str) -> Vec<(String, String)> {
         let url = format!("{HBLINKS_API}?search={}&per_page=40", urlencode(query));
         let Some(text) = self.get(&url, None).await else { return vec![] };
@@ -326,74 +396,6 @@ impl Agent {
             .unwrap_or_default()
     }
 
-    async fn search_site(&self, query: &str) -> (Vec<Match>, Option<String>) {
-        let Some(domain) = self.find_domain().await else { return (vec![], None) };
-        let url = format!("https://{domain}/?s={}", urlencode(query));
-        let Some(html) = self.get(&url, None).await else {
-            return (vec![], Some(domain));
-        };
-        let mut posts: Vec<(String, String)> = Vec::new(); // (url, title)
-        for cap in RE_ANCHOR.captures_iter(&html) {
-            let attrs = format!("{}{}", &cap[1], &cap[3]);
-            let href = cap[2].to_string();
-            let inner = cap[4].to_string();
-            let full = if href.starts_with("http") {
-                href.clone()
-            } else if href.starts_with('/') {
-                format!("https://{domain}{href}")
-            } else {
-                continue;
-            };
-            let path = full
-                .split("://")
-                .nth(1)
-                .and_then(|r| r.split_once('/'))
-                .map(|(_, p)| p.trim_end_matches('/').to_string());
-            let Some(slug) = path else { continue };
-            if slug.is_empty() || slug.contains('/') {
-                continue;
-            }
-            if ["category", "tag", "page", "wp-", "contact", "about",
-                "disclaimer", "privacy", "how-to-download", "request", "join"]
-                .iter()
-                .any(|k| slug.contains(k))
-            {
-                continue;
-            }
-            let host = full.split("://").nth(1).unwrap_or("")
-                .split('/').next().unwrap_or("")
-                .trim_start_matches("www.").to_string();
-            if host != domain {
-                continue;
-            }
-            let aria = RE_ARIA.captures(&attrs).map(|m| m[1].to_string());
-            let title = match aria {
-                Some(a) if !clean_text(&a).is_empty() => clean_text(&a),
-                _ => {
-                    let inner_text = clean_text(&inner);
-                    if inner_text.len() >= 4 {
-                        inner_text
-                    } else {
-                        slug.replace('-', " ")
-                    }
-                }
-            };
-            let looks_like_post = RE_QUALITY_LABEL.is_match(&title)
-                || title.to_lowercase().contains("web-dl")
-                || title.to_lowercase().contains("webrip")
-                || title.to_lowercase().contains("hevc")
-                || title.to_lowercase().contains("season")
-                || title.to_lowercase().contains("episode");
-            if looks_like_post && !posts.iter().any(|(u, _)| u == &full) {
-                posts.push((full, title));
-            }
-        }
-        (
-            posts.into_iter().map(|(url, title)| Match { title, url, score: 0.0 }).collect(),
-            Some(domain),
-        )
-    }
-
     pub fn score(query_title: &str, candidate_title: &str, year: Option<i64>) -> f64 {
         let q = normalize_title(query_title).to_lowercase();
         let t = normalize_title(candidate_title).to_lowercase();
@@ -404,7 +406,16 @@ impl Agent {
         let ttok: std::collections::HashSet<String> =
             RE_TOKEN.find_iter(&t).map(|m| m.as_str().to_string()).collect();
         let base = if !qtok.is_empty() && qtok.iter().all(|k| ttok.contains(k)) {
-            0.92 // every query token is in the title
+            // every query token is in the title — but a title with extra
+            // content words is a different movie ("fighter" vs "street
+            // fighter"), so penalise non-metadata extras
+            let extras = ttok
+                .iter()
+                .filter(|k| {
+                    !qtok.contains(k) && !META_TOKENS.contains(&k.as_str()) && !RE_YEAR.is_match(k)
+                })
+                .count();
+            0.92 - 0.05 * extras.min(4) as f64
         } else {
             let ratio = str_ratio(&q, &t);
             let coverage = if qtok.is_empty() {
@@ -535,70 +546,48 @@ impl Agent {
             ));
         }
 
-        // tiered site search: full title, then shorter prefixes.
-        // Search pages also list recent posts when a query has no real hits,
-        // so "empty" means "nothing relevant", not "nothing returned".
-        let toks: Vec<String> =
-            RE_TOKEN.find_iter(&query_title).map(|m| m.as_str().to_string()).collect();
-        let mut tiers = vec![query_title.clone()];
-        for n in (2..toks.len()).rev() {
-            let t = toks[..n].join(" ");
-            if !tiers.contains(&t) {
-                tiers.push(t);
-            }
-        }
-        let mut candidates: Vec<Match> = Vec::new();
-        let mut domain: Option<String> = None;
-        for tier in &tiers {
-            let (posts, d) = self.search_site(tier).await;
-            domain = d;
-            candidates = posts
-                .into_iter()
-                .map(|p| Match {
-                    score: Self::score(&query_title, &p.title, imdb.as_ref().and_then(|i| i.year)),
-                    ..p
-                })
-                .filter(|m| m.score >= 0.65)
-                .collect();
-            if !candidates.is_empty() {
-                break;
+        // The site's ?s= search is dead for guests (302 -> homepage), so match
+        // against the full sitemap catalog. IMDb canonicalisation always runs:
+        // "fighter" -> "Fighter (2024)" so the 2024 film beats "Street Fighter".
+        let Some(catalog) = self.catalog().await else {
+            return Ok((vec![], imdb, self.domain.lock().await.clone()));
+        };
+        let domain = self.domain.lock().await.clone();
+
+        let canon = self.imdb_suggest_name(&query_title).await;
+        if let Some(c) = &canon {
+            if c.title.to_lowercase() != query_title.to_lowercase() {
+                println!(
+                    "  (interpreting \"{}\" as \"{}\"{})",
+                    query_title,
+                    c.title,
+                    c.year.map(|y| format!(" {y}")).unwrap_or_default()
+                );
             }
         }
 
-        // nothing relevant -> fuzzy-correct the query through IMDb, retry canonically
-        if candidates.is_empty() {
-            if let Some(info) = self.imdb_suggest_name(&query_title).await {
-                println!("  (interpreting \"{}\" as \"{}\"{})",
-                    query_title, info.title,
-                    info.year.map(|y| format!(" {y}")).unwrap_or_default());
-                let canon = info.title.clone();
-                let mut canon_tiers = vec![canon.clone()];
-                if let Some(y) = info.year {
-                    canon_tiers.insert(0, format!("{canon} {y}"));
+        let mut scored: Vec<Match> = catalog
+            .iter()
+            .filter_map(|(url, title)| {
+                let raw = Self::score(&query_title, title, imdb.as_ref().and_then(|i| i.year));
+                let canon_score = canon
+                    .as_ref()
+                    .map(|c| Self::score(&c.title, title, c.year))
+                    .unwrap_or(0.0);
+                let score = raw.max(canon_score);
+                if score >= 0.65 {
+                    Some(Match { title: title.clone(), url: url.clone(), score })
+                } else {
+                    None
                 }
-                for tier in &canon_tiers {
-                    let (posts, d) = self.search_site(tier).await;
-                    domain = d;
-                    candidates = posts
-                        .into_iter()
-                        .map(|p| Match {
-                            score: Self::score(&canon, &p.title, info.year),
-                            ..p
-                        })
-                        .filter(|m| m.score >= 0.65)
-                        .collect();
-                    if !candidates.is_empty() {
-                        break;
-                    }
-                }
-                // keep the correction even when the site has no post for it —
-                // the archive fallback should search for the corrected title
-                imdb = Some(info);
-            }
+            })
+            .collect();
+        scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        scored.truncate(20);
+        if imdb.is_none() {
+            imdb = canon;
         }
-
-        candidates.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
-        Ok((candidates, imdb, domain))
+        Ok((scored, imdb, domain))
     }
 
     // ------------------------------------------------------- chain steps
@@ -1085,6 +1074,21 @@ fn first(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// "fighter-2024-hindi-webrip-full-movie" -> "Fighter 2024 Hindi Webrip Full Movie"
+fn slug_to_title(slug: &str) -> String {
+    slug.split('-')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn urlencode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -1183,6 +1187,23 @@ mod tests {
         let a = Agent::new();
         let r = a.resolve_server_link("https://hubdrive.blog/file/2286128661").await;
         assert!(!r.qualities[0].links.is_empty(), "server link resolve failed");
+    }
+
+    #[tokio::test]
+    async fn live_fighter_2024() {
+        // "fighter" must pick the 2024 film, not Street Fighter
+        let a = Agent::new();
+        let (matches, imdb, _) = a.find_movie("fighter").await.expect("find_movie");
+        println!("imdb: {:?}", imdb);
+        for m in matches.iter().take(5) {
+            println!("  {:.2} {} -> {}", m.score, m.title, m.url);
+        }
+        assert!(!matches.is_empty(), "no matches");
+        assert!(
+            matches[0].url.contains("fighter-2024"),
+            "top match was: {} ({})",
+            matches[0].title, matches[0].url
+        );
     }
 
     #[tokio::test]
