@@ -89,6 +89,9 @@ pub struct Link {
     pub filename: Option<String>,
     /// total file size from Content-Range once verified
     pub size: Option<u64>,
+    /// the server honours ranged GETs (206). Google Drive does not, so a
+    /// multi-connection download of it fails — it must go single-stream.
+    pub ranged: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -143,8 +146,14 @@ static RE_SIZE_LABEL: LazyLock<Regex> = re!(r"(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)");
 static RE_HUBCLOUD_SIZE: LazyLock<Regex> = re!(r"(?i)File Size[^0-9]{0,80}([\d.]+)\s*(TB|GB|MB|KB)");
 static RE_ANCHOR: LazyLock<Regex> =
     re!(r#"(?s)<a\s+([^>]*?)href="([^"]+)"([^>]*)>(.*?)</a>"#);
-static RE_DL_NAME: LazyLock<Regex> = re!(r"(?i)Download\s*\[([^\]]+)\]");
+static RE_DL_NAME: LazyLock<Regex> = re!(r"(?i)Download\s*(?:File\s*)?\[([^\]]+)\]");
 static RE_QUALITY_LABEL: LazyLock<Regex> = re!(r"\d{3,4}p|4K|2160p");
+static RE_GOOGLE_DRIVE: LazyLock<Regex> =
+    re!(r#"https://drive\.google\.com/(?:file/d/|uc\?)[^\s"'<>\\]+"#);
+static RE_GD_USERCONTENT: LazyLock<Regex> =
+    re!(r#"https://video-downloads\.googleusercontent\.com/[^\s"'<>\\]+"#);
+static RE_MEDIAFIRE: LazyLock<Regex> =
+    re!(r#"https://www\.mediafire\.com/file/[^\s"'<>\\]+"#);
 static RE_H1: LazyLock<Regex> = re!(r"(?s)<h1[^>]*>(.*?)</h1>");
 static RE_TITLE: LazyLock<Regex> = re!(r"(?s)<title>(.*?)</title>");
 static RE_YEAR: LazyLock<Regex> = re!(r"\b(19|20)\d{2}\b");
@@ -294,6 +303,29 @@ pub fn pick_best(links: &[Link]) -> Option<Link> {
         }
     }
     links.first().cloned()
+}
+
+/// A readable server name for a direct link, used when the page gives none.
+fn server_label(url: &str) -> String {
+    for (needle, label) in [
+        ("r2.cloudflarestorage.com", "FSL Server"),
+        ("r2.dev", "FSLv2 Server"),
+        ("pixeldrain", "PixelServer"),
+        ("pixel.hubcloud", "10Gbps Server"),
+        ("gpdl.hubcloud", "10Gbps Server"),
+        ("fuckingfast", "Buzz Server"),
+        ("googleusercontent", "Google Drive"),
+        ("drive.google", "Google Drive"),
+        ("mediafire", "MediaFire"),
+        ("t3dl.php", "T3 Server"),
+        ("workers.dev", "Mirror"),
+    ] {
+        if url.contains(needle) {
+            return label.to_string();
+        }
+    }
+    let host = url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or("");
+    first(host, 24)
 }
 
 fn first_match<'a>(re: &Regex, text: &'a str) -> Option<&'a str> {
@@ -1049,20 +1081,27 @@ impl Agent {
     }
 
     fn extract_final_links(html: &str) -> Vec<Link> {
-        let mut links = Vec::new();
+        let mut links: Vec<Link> = Vec::new();
         for cap in RE_ANCHOR.captures_iter(html) {
             let inner = &cap[4];
             let url = cap[2].to_string(); // the href itself
             if RE_JS_URL.is_match(&url) {
                 continue;
             }
-            let Some(name) = RE_DL_NAME.captures(inner) else { continue };
-            links.push(Link {
-                name: RE_WS.replace_all(&name[1], " ").trim().to_string(),
-                url,
-                filename: None,
-                size: None,
-            });
+            if !FINAL_HOSTS.iter().any(|k| url.contains(k)) {
+                continue;
+            }
+            // most buttons read "Download [PixelServer : 2]", some read
+            // "Download File [2.72 GB]", and a few have no text at all —
+            // a missing label must not hide a working link
+            let name = match RE_DL_NAME.captures(inner) {
+                Some(m) => RE_WS.replace_all(&m[1], " ").trim().to_string(),
+                None => server_label(&url),
+            };
+            if links.iter().any(|l| l.url == url) {
+                continue;
+            }
+            links.push(Link { name, url, filename: None, size: None, ranged: false });
         }
         links
     }
@@ -1089,46 +1128,92 @@ impl Agent {
     /// This is what stops a dead/HTML mirror being picked as "best" and handed
     /// to aria2c, which then 404s or saves an interstitial page.
     async fn verify_link(&self, mut link: Link) -> Option<Link> {
-        link.url = Self::normalize_direct_url(&link.url)?;
-        let resp = self
-            .http
-            .get(&link.url)
-            .header(reqwest::header::RANGE, "bytes=0-0")
-            .send()
-            .await
-            .ok()?;
-        let status = resp.status();
-        if !(status.is_success() || status == reqwest::StatusCode::PARTIAL_CONTENT) {
-            return None;
+        let mut url = Self::normalize_direct_url(&link.url)?;
+        // Some mirrors (10Gbps / PixelServer) end on an HTML interstitial that
+        // carries the real file URL in its own address or body — usually a
+        // Google Drive download link. Walk through a few of those instead of
+        // declaring the mirror dead.
+        for _ in 0..4 {
+            let resp = self
+                .http
+                .get(&url)
+                .header(reqwest::header::RANGE, "bytes=0-0")
+                .send()
+                .await
+                .ok()?;
+            let status = resp.status();
+            if !(status.is_success() || status == reqwest::StatusCode::PARTIAL_CONTENT) {
+                return None;
+            }
+            let final_url = resp.url().to_string();
+            let headers = resp.headers().clone();
+            let ctype = headers
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_lowercase();
+            let cdisp = headers
+                .get(reqwest::header::CONTENT_DISPOSITION)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string());
+            let size = headers
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit('/').next())
+                .and_then(|v| v.trim().parse::<u64>().ok());
+
+            // an HTML body without a file name is a landing page, not a file
+            if ctype.starts_with("text/html") && cdisp.is_none() {
+                let body = resp.text().await.unwrap_or_default();
+                match Self::unwrap_interstitial(&final_url, &body) {
+                    Some(next) if next != url => {
+                        url = next;
+                        continue;
+                    }
+                    _ => return None,
+                }
+            }
+
+            link.ranged = status == reqwest::StatusCode::PARTIAL_CONTENT;
+            link.url = final_url;
+            if let Some(cd) = cdisp {
+                if let Some(f) = filename_from_disposition(&cd) {
+                    link.filename = Some(f);
+                }
+            }
+            link.size = size;
+            return Some(link);
         }
-        let headers = resp.headers();
-        let ctype = headers
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_lowercase();
-        let cdisp = headers
-            .get(reqwest::header::CONTENT_DISPOSITION)
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-        let size = headers
-            .get(reqwest::header::CONTENT_RANGE)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit('/').next())
-            .and_then(|v| v.trim().parse::<u64>().ok());
-        // an HTML body without a file name is a landing page, not a download
-        if ctype.starts_with("text/html") && cdisp.is_none() {
-            return None;
-        }
-        // follow redirects to the real file host (gpdl -> workers.dev -> ...)
-        link.url = resp.url().to_string();
-        if let Some(cd) = cdisp {
-            if let Some(f) = filename_from_disposition(&cd) {
-                link.filename = Some(f);
+        None
+    }
+
+    /// The real file URL hiding in an interstitial page: a `link=` / `url=` /
+    /// `id=` query parameter, or a Google Drive / usercontent URL in the body.
+    fn unwrap_interstitial(page_url: &str, body: &str) -> Option<String> {
+        if let Some(q) = page_url.split_once('?').map(|(_, q)| q) {
+            for pair in q.split('&') {
+                let (k, v) = pair.split_once('=')?;
+                if ["link", "url", "u", "target", "redirect"].contains(&k.to_lowercase().as_str()) {
+                    let decoded = percent_decode(v);
+                    if decoded.starts_with("http") {
+                        return Some(decoded);
+                    }
+                }
             }
         }
-        link.size = size;
-        Some(link)
+        for re in [
+            &*RE_GOOGLE_DRIVE,
+            &*RE_GD_USERCONTENT,
+            &*RE_MEDIAFIRE,
+        ] {
+            if let Some(m) = re.find(body) {
+                let url = m.as_str().replace("&amp;", "&");
+                if url.starts_with("http") {
+                    return Some(url);
+                }
+            }
+        }
+        None
     }
 
     /// Verify every link concurrently, keeping the original order.
@@ -1165,11 +1250,7 @@ impl Agent {
         let Some(html) = self.get(gen, Some(referer)).await else {
             return vec![];
         };
-        let links = Self::extract_final_links(&html);
-        links
-            .into_iter()
-            .filter(|l| FINAL_HOSTS.iter().any(|k| l.url.contains(k)))
-            .collect()
+        Self::extract_final_links(&html)
     }
 
     async fn resolve_final(&self, hubcloud_url: &str) -> Vec<Link> {
@@ -1626,6 +1707,7 @@ impl Agent {
     pub async fn download(
         url: &str,
         filename: Option<&str>,
+        ranged: bool,
         referer: Option<&str>,
         output_dir: &str,
         mirrors: &[String],
@@ -1648,7 +1730,7 @@ impl Agent {
             if i > 0 {
                 println!("  retrying with the next mirror...");
             }
-            match Self::download_once(urls, &name, referer, output_dir).await {
+            match Self::download_once(urls, &name, ranged, referer, output_dir).await {
                 Ok(path) => return Ok(path),
                 Err(e) => last_err = e,
             }
@@ -1659,6 +1741,7 @@ impl Agent {
     async fn download_once(
         urls: &[String],
         filename: &str,
+        ranged: bool,
         referer: Option<&str>,
         output_dir: &str,
     ) -> Result<String, String> {
@@ -1666,25 +1749,33 @@ impl Agent {
         let dest = format!("{output_dir}/{filename}");
         let aria = which("aria2c");
         let status = if aria {
+            // a server that ignores Range (Google Drive) breaks aria2c's
+            // splitting entirely, so those go down one connection
+            let conns = if ranged { "16" } else { "1" };
+            let split = if ranged { "32" } else { "1" };
             let mut cmd = tokio::process::Command::new("aria2c");
             cmd.args([
-                "-x", "16", "--max-connection-per-server", "16",
-                "--split", "32", "--min-split-size", "1M",
+                "-x", conns, "--max-connection-per-server", conns,
+                "--split", split, "--min-split-size", "1M",
                 "-k", "1M", "--continue=true", "--auto-file-renaming=false",
                 "--file-allocation=none", "--max-tries=5",
                 "--connect-timeout", "10", "--timeout", "30",
                 "-d", output_dir, "-o", filename,
                 "--referer", referer.unwrap_or(primary), primary,
             ]);
-            for u in &urls[1..] {
-                cmd.arg(u);
+            if ranged {
+                for u in &urls[1..] {
+                    cmd.arg(u);
+                }
             }
             cmd.kill_on_drop(true);
             cmd.status().await.map_err(|e| e.to_string())?
         } else {
             let mut cmd = tokio::process::Command::new("curl");
-            cmd.args(["-L", "-C", "-", "--retry", "5", "--retry-delay", "3",
-                      "-o", &dest, primary]);
+            cmd.args(["-L", "--retry", "5", "--retry-delay", "3", "-o", &dest, primary]);
+            if ranged {
+                cmd.arg("-C").arg("-");
+            }
             if let Some(r) = referer {
                 cmd.args(["-e", r]);
             }
@@ -1933,7 +2024,7 @@ mod tests {
         let _ = tokio::fs::remove_dir_all(&dir).await;
         println!("downloading {} as {:?}", best.url, best.filename);
         let task = tokio::spawn(async move {
-            Agent::download(&best.url, best.filename.as_deref(), Some(url), &dir_s, &[], &[]).await
+            Agent::download(&best.url, best.filename.as_deref(), best.ranged, Some(url), &dir_s, &[], &[]).await
         });
         tokio::time::sleep(Duration::from_secs(8)).await;
         task.abort();
@@ -2024,6 +2115,42 @@ mod tests {
             "no links resolved end-to-end"
         );
     }
+
+    #[tokio::test]
+    async fn live_gd_backed_page() {
+        // This page's only mirrors are 10Gbps/PixelServer buttons that end on an
+        // HTML interstitial carrying a Google Drive link. They used to resolve
+        // to nothing at all; they must now come back as real, fetchable files.
+        let a = Agent::new();
+        let url = "https://new17.hdhub4u.cl/thor-ragnarok-2017-bluray-hindi-dual-audio-x264-full-movie/";
+        let r = a.resolve_page(url, Some("1080p")).await;
+        assert!(r.error.is_none(), "resolve error: {:?}", r.error);
+        let q = r.qualities.iter().find(|q| !q.links.is_empty()).expect("no links at all");
+        println!("{} via {} -> {} link(s)", q.label, q.resolved_via, q.links.len());
+        for l in &q.links {
+            println!("   [{}] {:?}", l.name, l.filename);
+            assert!(l.filename.is_some(), "no file name for {}", l.url);
+        }
+        // and the file really streams
+        let best = q.best.clone().unwrap();
+        let dir = std::env::temp_dir().join("hdtui-gd-test");
+        let dir_s = dir.to_string_lossy().to_string();
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        let task = tokio::spawn(async move {
+            Agent::download(&best.url, best.filename.as_deref(), best.ranged, None, &dir_s, &[], &[]).await
+        });
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        task.abort();
+        let mut biggest: u64 = 0;
+        if let Ok(mut entries) = tokio::fs::read_dir(&dir).await {
+            while let Ok(Some(e)) = entries.next_entry().await {
+                biggest = biggest.max(e.metadata().await.map(|m| m.len()).unwrap_or(0));
+            }
+        }
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        println!("pulled {biggest} bytes in 8s");
+        assert!(biggest > 1_000_000, "google drive mirror did not stream: {biggest} bytes");
+    }
 }
 
 /// Per-token fuzzy similarity: each query token's best match among the
@@ -2069,4 +2196,3 @@ fn candidates() -> Vec<String> {
     }
     out
 }
-

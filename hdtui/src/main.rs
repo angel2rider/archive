@@ -158,7 +158,7 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
             None | Some(4) => return Ok(()),
             Some(0) => {
                 let fallbacks = other_urls(&quality.links, &best.url, &mirrors);
-                do_download(&best.url, best.filename.as_deref(), page_url, &mirrors, &fallbacks).await;
+                do_download(&best.url, best.filename.as_deref(), best.ranged, page_url, &mirrors, &fallbacks).await;
                 pause();
             }
             Some(1) => {
@@ -170,7 +170,7 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
                 if let Ok(Some(i)) = choose("Which link?", &items) {
                     let l = &quality.links[i];
                     let fallbacks = other_urls(&quality.links, &l.url, &[]);
-                    do_download(&l.url, l.filename.as_deref(), page_url, &[], &fallbacks).await;
+                    do_download(&l.url, l.filename.as_deref(), l.ranged, page_url, &[], &fallbacks).await;
                     pause();
                 }
             }
@@ -216,11 +216,12 @@ fn other_urls(links: &[agent::Link], best: &str, mirrors: &[String]) -> Vec<Stri
 async fn do_download(
     url: &str,
     filename: Option<&str>,
+    ranged: bool,
     referer: Option<&str>,
     mirrors: &[String],
     fallbacks: &[String],
 ) {
-    match agent::Agent::download(url, filename, referer, "./downloads", mirrors, fallbacks).await {
+    match agent::Agent::download(url, filename, ranged, referer, "./downloads", mirrors, fallbacks).await {
         Ok(path) => println!("\nDownload complete -> {path}"),
         Err(e) => println!("\nDownload failed: {e}"),
     }

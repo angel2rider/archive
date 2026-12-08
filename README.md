@@ -48,6 +48,14 @@ Nothing but the remote servers is on the critical path:
   send one request); the archive ranking is hedged against the direct chain.
 - `HDTUI_TIMING=1` prints per-phase timings.
 
+Some mirrors (the `10Gbps` / `PixelServer` buttons) end on an HTML
+interstitial that carries the real file URL — usually a signed Google Drive
+link — in its own address or body. The resolver walks through those instead of
+declaring the mirror dead, which is what made pages whose only mirrors are
+Google Drive-backed resolve to nothing. Google Drive ignores `Range`, so those
+links download single-stream (aria2c's splitting would otherwise fail with
+`Invalid range header`).
+
 Every resolved mirror is **verified with a 1-byte ranged GET** before it is
 offered: a dead mirror (404) or an HTML landing page is dropped instead of being
 handed to aria2c, pixeldrain `/u/<id>` pages are converted to the real
