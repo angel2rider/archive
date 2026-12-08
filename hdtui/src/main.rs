@@ -232,13 +232,15 @@ async fn do_download(
 }
 
 // ------------------------------------------------------------------ flows
-async fn find_movie_flow(agent: &Agent) -> dialoguer::Result<()> {
+async fn find_movie_flow(agent: &Agent, provider: ProviderFilter) -> dialoguer::Result<()> {
     let query = ask("Movie name or IMDb id (e.g. jailer 2 / tt33318732)")?;
     if query.trim().is_empty() {
         return Ok(());
     }
-    println!("\nSearching...");
-    let Ok((candidates, imdb, domain)) = agent.find_movie(query.trim()).await else {
+    println!("\nSearching {}...", provider.label());
+    let Ok((candidates, imdb, domain)) =
+        agent.find_movie_in(query.trim(), provider.ids()).await
+    else {
         println!("\n[!] nothing found. Try the exact title.\n");
         return Ok(());
     };
@@ -347,9 +349,64 @@ fn netflix_flow() -> dialoguer::Result<()> {
 }
 
 // ------------------------------------------------------------------- main
+/// Provider choice for the search flow.
+#[derive(Clone, Copy, PartialEq)]
+enum ProviderFilter {
+    All,
+    HdHub,
+    Ttv,
+}
+
+impl ProviderFilter {
+    fn ids(self) -> Option<&'static [&'static str]> {
+        match self {
+            ProviderFilter::All => None,
+            ProviderFilter::HdHub => Some(&["hdhub"]),
+            ProviderFilter::Ttv => Some(&["ttv"]),
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            ProviderFilter::All => "all providers",
+            ProviderFilter::HdHub => "HDHub4u",
+            ProviderFilter::Ttv => "TodayTVSeries",
+        }
+    }
+}
+
+async fn status_screen(agent: &Agent) -> dialoguer::Result<()> {
+    let domain = agent.find_domain().await;
+    let (hd, tt) = agent.catalog_counts().await;
+    let solver = std::env::var("HDTUI_FLARESOLVERR").ok().filter(|v| !v.is_empty());
+    let aria = agent::which_aria2();
+    println!();
+    println!("  site domain      : {}", domain.as_deref().unwrap_or("(offline)"));
+    println!("  HDHub4u catalog  : {} titles", hd.unwrap_or(0));
+    println!("  TodayTVSeries    : {} titles", tt.unwrap_or(0));
+    println!("  archive fallback : hblinks.lol");
+    println!(
+        "  FlareSolverr     : {}",
+        match &solver {
+            Some(u) => u.clone(),
+            None => "off (set HDTUI_FLARESOLVERR to unlock Cloudflare sites)".to_string(),
+        }
+    );
+    println!("  downloader       : {}", if aria { "aria2c (16 conn/server, mirror-split)" } else { "curl (install aria2c for speed)" });
+    println!("  output dir       : ./downloads");
+    println!("  links expire     : 5-8 h (re-resolve on 403)");
+    pause();
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() {
     let agent = Agent::new();
+    let solver_on = std::env::var("HDTUI_FLARESOLVERR")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+    println!("hdtui - providers: HDHub4u + TodayTVSeries - FlareSolverr: {}",
+        if solver_on { "on" } else { "off" });
+    let mut provider = ProviderFilter::All;
     // warm the session while the user reads the menu: live domain, cached
     // catalog, and open TLS to the hosts the resolve chain always hits
     {
@@ -359,10 +416,12 @@ async fn main() {
     loop {
         println!();
         let options = vec![
-            "Find a movie / show (name or IMDb id)".to_string(),
+            format!("Find a movie / show — searching {}", provider.label()),
+            "Change search provider".to_string(),
             "Resolve a movie page URL".to_string(),
             "Resolve a server link (hubdrive / hubcloud / hubcdn)".to_string(),
             "Netflix download".to_string(),
+            "Status".to_string(),
             "Quit".to_string(),
         ];
         let pick = match choose("HDHub TUI", &options) {
@@ -371,10 +430,26 @@ async fn main() {
         };
         let run = match pick {
             None => break,
-            Some(0) => find_movie_flow(&agent).await,
-            Some(1) => page_url_flow(&agent).await,
-            Some(2) => server_link_flow(&agent).await,
-            Some(3) => netflix_flow(),
+            Some(0) => find_movie_flow(&agent, provider).await,
+            Some(1) => {
+                let opts = vec![
+                    "All providers (HDHub4u + TodayTVSeries)".to_string(),
+                    "HDHub4u only".to_string(),
+                    "TodayTVSeries only (TV series, direct episode links)".to_string(),
+                ];
+                if let Ok(Some(i)) = choose("Search in", &opts) {
+                    provider = match i {
+                        1 => ProviderFilter::HdHub,
+                        2 => ProviderFilter::Ttv,
+                        _ => ProviderFilter::All,
+                    };
+                }
+                Ok(())
+            }
+            Some(2) => page_url_flow(&agent).await,
+            Some(3) => server_link_flow(&agent).await,
+            Some(4) => netflix_flow(),
+            Some(5) => status_screen(&agent).await,
             _ => break,
         };
         if run.is_err() {
