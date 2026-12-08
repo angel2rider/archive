@@ -51,14 +51,20 @@ struct CatalogItem {
     norm: String,
     tokens: Vec<String>,
     year: Option<String>,
+    /// which site this entry came from ("hdhub" | "ttv")
+    source: &'static str,
 }
 
 impl CatalogItem {
     fn new(url: String, title: String) -> Self {
+        Self::with_source(url, title, "hdhub")
+    }
+
+    fn with_source(url: String, title: String, source: &'static str) -> Self {
         let norm = normalize_title(&title).to_lowercase();
         let tokens = RE_TOKEN.find_iter(&norm).map(|m| m.as_str().to_string()).collect();
         let year = RE_YEAR.find(&title).map(|m| m.as_str().to_string());
-        Self { url, title, norm, tokens, year }
+        Self { url, title, norm, tokens, year, source }
     }
 }
 
@@ -79,6 +85,8 @@ pub struct Match {
     pub title: String,
     pub url: String,
     pub score: f64,
+    /// which provider this match is from ("hdhub" | "ttv")
+    pub source: &'static str,
 }
 
 #[derive(Clone, Debug)]
@@ -794,6 +802,8 @@ impl Agent {
             out.push_str(&it.tokens.join(" "));
             out.push('\t');
             out.push_str(it.year.as_deref().unwrap_or(""));
+            out.push('\t');
+            out.push_str(it.source);
             out.push('\n');
         }
         let path = self.cache_path(&format!("catalog-{domain}.txt"));
@@ -812,18 +822,187 @@ impl Agent {
             let rest: Vec<&str> = cols.collect();
             if rest.len() >= 3 {
                 // precomputed columns: nothing to normalise on load
+                let src: &'static str = if rest.get(3).copied() == Some("ttv") { "ttv" } else { "hdhub" };
                 items.push(CatalogItem {
                     url: url.to_string(),
                     title: title.to_string(),
                     norm: rest[0].to_string(),
                     tokens: rest[1].split(' ').filter(|t| !t.is_empty()).map(|t| t.to_string()).collect(),
                     year: if rest[2].is_empty() { None } else { Some(rest[2].to_string()) },
+                    source: src,
                 });
             } else {
                 items.push(CatalogItem::new(url.to_string(), title.to_string()));
             }
         }
         if items.is_empty() { None } else { Some(items) }
+    }
+
+    /// TodayTVSeries catalog (custom static site, single sitemap, series pages
+    /// under /tv-series/<id>-<slug>). Cache-first like the HDHub catalog.
+    async fn tt_catalog(&self) -> Option<Arc<Vec<CatalogItem>>> {
+        if let Some(items) = self.load_catalog("tt") {
+            let arc = Arc::new(items);
+            let agent = self.clone();
+            tokio::spawn(async move {
+                if let Some(items) = agent.fetch_tt_catalog().await {
+                    agent.store_catalog("tt", &items);
+                }
+            });
+            return Some(arc);
+        }
+        let items = self.fetch_tt_catalog().await?;
+        self.store_catalog("tt", &items);
+        Some(Arc::new(items))
+    }
+
+    async fn fetch_tt_catalog(&self) -> Option<Vec<CatalogItem>> {
+        // The sitemap lists ~1391 series pages, but many titles (e.g. newer
+        // and "additional" listings) are only reachable from the genre/list
+        // pages, so both sources are merged.
+        let mut urls: Vec<String> = vec![
+            "https://www.todaytvseries1.com/sitemap.xml".to_string(),
+            "https://www.todaytvseries1.com/tv-series".to_string(),
+            "https://www.todaytvseries1.com/tv-series/24-additional-tv-series".to_string(),
+        ];
+        // 13 genre pages from the sitemap
+        let genre_html = self
+            .get("https://www.todaytvseries1.com/sitemap.xml", None)
+            .await?;
+        for m in RE_LOC.captures_iter(&genre_html) {
+            if m[1].contains("-genre") {
+                urls.push(m[1].to_string());
+            }
+        }
+
+        let mut set = JoinSet::new();
+        for u in urls {
+            let http = self.http.clone();
+            set.spawn(async move {
+                match http.get(&u).send().await {
+                    Ok(r) if r.status().is_success() => {
+                        r.text().await.ok().map(|t| (u, t))
+                    }
+                    _ => None,
+                }
+            });
+        }
+
+        let mut items: Vec<CatalogItem> = Vec::with_capacity(2_048);
+        let mut seen = std::collections::HashSet::new();
+        while let Some(res) = set.join_next().await {
+            let Ok(Some((source_url, body))) = res else { continue };
+            if source_url.ends_with("sitemap.xml") {
+                for m in RE_LOC.captures_iter(&body) {
+                    let loc = m[1].trim_end_matches('/').to_string();
+                    if !loc.contains("/tv-series/") || !source_url.ends_with("sitemap.xml") {
+                        continue;
+                    }
+                    let slug = loc.rsplit('/').next().unwrap_or("");
+                    let mut parts = slug.splitn(2, '-');
+                    let Some(id) = parts.next() else { continue };
+                    if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+                        continue;
+                    }
+                    let Some(name) = parts.next() else { continue };
+                    // dedupe by full URL - numeric ids repeat across paths
+                    if !seen.insert(loc.clone()) {
+                        continue;
+                    }
+                    items.push(CatalogItem::with_source(
+                        format!("https://www.todaytvseries1.com/tv-series/{slug}"),
+                        slug_to_title(name),
+                        "ttv",
+                    ));
+                }
+            } else {
+                // list/genre page: post links are relative
+                for m in RE_TT_LIST_LINK.captures_iter(&body) {
+                    let href = m[1].trim_end_matches('/').to_string();
+                    if !seen.insert(href.clone()) {
+                        continue;
+                    }
+                    let slug = href.rsplit('/').next().unwrap_or("");
+                    let mut parts = slug.splitn(2, '-');
+                    let Some(id) = parts.next() else { continue };
+                    if !id.chars().all(|c| c.is_ascii_digit()) {
+                        continue;
+                    }
+                    let Some(name) = parts.next() else { continue };
+                    let title = slug_to_title(name);
+                    items.push(CatalogItem::with_source(
+                        format!("https://www.todaytvseries1.com{href}"),
+                        title,
+                        "ttv",
+                    ));
+                }
+            }
+        }
+        if items.is_empty() { None } else { Some(items) }
+    }
+
+    /// TodayTVSeries resolver: the post page embeds every direct file URL
+    /// base64-encoded inside a go.todaytvseries1.com redirect wrapper. Decode
+    /// them all, group by the quality token in the release name.
+    async fn resolve_tt(&self, post_url: &str) -> ResolveResult {
+        let Some(html) = self.get(post_url, None).await else {
+            return ResolveResult {
+                error: Some(format!("could not fetch {post_url}")),
+                ..Default::default()
+            };
+        };
+        let mut by_quality: std::collections::BTreeMap<String, Vec<Link>> =
+            std::collections::BTreeMap::new();
+        for m in RE_TT_GO_LINK.captures_iter(&html) {
+            let b64 = m[1].replace("%3D", "=");
+            let Some(decoded) = b64_decode(&b64) else { continue };
+            if !decoded.starts_with("http") {
+                continue;
+            }
+            let file = decoded.rsplit('/').next().unwrap_or("file.bin").to_string();
+            let label = tt_quality_label(&file);
+            by_quality.entry(label).or_default().push(Link {
+                name: file.clone(),
+                url: decoded,
+                filename: Some(file),
+                size: None,
+                ranged: true,
+            });
+        }
+        let mut qualities: Vec<Quality> = by_quality
+            .into_iter()
+            .map(|(label, mut links)| {
+                let best = pick_best(&links);
+                links.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+                Quality {
+                    label,
+                    server: "renewgap (direct)".into(),
+                    resolved_via: "ttv".into(),
+                    best,
+                    links,
+                }
+            })
+            .collect();
+        // 1080p first
+        qualities.sort_by(|a, b| {
+            let av = quality_res(&a.label).and_then(|r| r.parse::<i32>().ok()).unwrap_or(0);
+            let bv = quality_res(&b.label).and_then(|r| r.parse::<i32>().ok()).unwrap_or(0);
+            bv.cmp(&av)
+        });
+        if qualities.is_empty() {
+            return ResolveResult {
+                title: None,
+                url: Some(post_url.into()),
+                error: Some("no direct download links on this page (links may have expired)".into()),
+                ..Default::default()
+            };
+        }
+        ResolveResult {
+            title: None,
+            url: Some(post_url.into()),
+            qualities,
+            ..Default::default()
+        }
     }
 
     /// Full post catalog from the WordPress sitemaps. Cache-first: a warm disk
@@ -1146,7 +1325,7 @@ impl Agent {
 
         if query_title.starts_with("http") {
             return Ok((
-                vec![Match { title: String::new(), url: query_title, score: 1.0 }],
+                vec![Match { title: String::new(), url: query_title, score: 1.0, source: "hdhub" }],
                 imdb,
                 self.domain.lock().await.clone(),
             ));
@@ -1157,8 +1336,20 @@ impl Agent {
         // "fighter" -> "Fighter (2024)" so the 2024 film beats "Street Fighter".
         // Both lookups go out together — neither needs the other's answer.
         let t0 = Instant::now();
-        let (catalog, canon) = tokio::join!(self.catalog(), self.imdb_suggest_name(&query_title));
-        let Some(catalog) = catalog else {
+        let (catalog, tt_cat, canon) =
+            tokio::join!(self.catalog(), self.tt_catalog(), self.imdb_suggest_name(&query_title));
+        // merge both providers into one searchable pool
+        let merged: Option<Arc<Vec<CatalogItem>>> = match (catalog, tt_cat) {
+            (Some(a), Some(b)) => {
+                let mut all = (*a).clone();
+                all.extend((*b).iter().cloned());
+                Some(Arc::new(all))
+            }
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+        let Some(catalog) = merged else {
             return Ok((vec![], imdb, self.domain.lock().await.clone()));
         };
         let domain = self.domain.lock().await.clone();
@@ -1192,7 +1383,7 @@ impl Agent {
                     .unwrap_or(0.0);
                 let score = raw.max(canon_score);
                 if score >= 0.65 {
-                    Some(Match { title: item.title.clone(), url: item.url.clone(), score })
+                    Some(Match { title: item.title.clone(), url: item.url.clone(), score, source: item.source })
                 } else {
                     None
                 }
@@ -1825,11 +2016,15 @@ impl Agent {
                     }
                 }
                 let pick = &candidates[0];
-                let is_server = ["hubdrive.", "hubcloud.", "hubcdn."]
+                let res = if pick.source == "ttv" {
+                    let mut r = self.resolve_tt(&pick.url).await;
+                    r.title.get_or_insert_with(|| pick.title.clone());
+                    r
+                } else if ["hubdrive.", "hubcloud.", "hubcdn."]
                     .iter()
                     .any(|s| pick.url.contains(s))
-                    && !pick.url.contains("hdhub4u");
-                let res = if is_server {
+                    && !pick.url.contains("hdhub4u")
+                {
                     self.resolve_server_link(&pick.url).await
                 } else {
                     self.resolve_page(&pick.url, quality).await
@@ -1976,6 +2171,60 @@ impl Agent {
         }
         Ok(dest)
     }
+}
+
+static RE_TT_GO_LINK: LazyLock<Regex> =
+    re!(r#"go\.todaytvseries1\.com/full\?[^"']*url=([A-Za-z0-9+/=%]+)"#);
+static RE_TT_LIST_LINK: LazyLock<Regex> =
+    re!(r#"href="(/tv-series/[0-9]+-[a-z0-9-/]+)""#);
+
+/// base64 (url-safe padding tolerant) -> String
+fn b64_decode(s: &str) -> Option<String> {
+    use base64::Engine as _;
+    let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut buf = clean.clone();
+    while buf.len() % 4 != 0 {
+        buf.push('=');
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(buf.as_bytes()).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+/// "Prd.Pjd.S01E06.72HC.rar" -> "720p (HEVC)" style label
+fn tt_quality_label(file: &str) -> String {
+    let lower = file.to_lowercase();
+    for (pat, label) in [
+        ("2160", "2160p"),
+        ("1080", "1080p"),
+        ("72hc", "720p (H.264)"),
+        ("720", "720p"),
+        ("480", "480p"),
+    ] {
+        if lower.contains(pat) {
+            return label.to_string();
+        }
+    }
+    if lower.contains("18hc") {
+        return "1080p".to_string();
+    }
+    "unknown quality".to_string()
+}
+
+/// episode-aware natural sort: S01E02 after S01E01, E09 before E10
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let num = |s: &str, pat: &str| -> i64 {
+        match s.to_lowercase().find(pat) {
+            None => 0,
+            Some(i) => {
+                let rest = &s[i + pat.len()..];
+                let digits: String =
+                    rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                digits.parse().unwrap_or(0)
+            }
+        }
+    };
+    let (ae, be) = (num(a, "e"), num(b, "e"));
+    ae.cmp(&be).then_with(|| a.cmp(b))
 }
 
 fn chrono_now() -> i64 {
@@ -2380,6 +2629,45 @@ fn candidates() -> Vec<String> {
     out
 }
 
+
+#[cfg(test)]
+mod tt_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn ttv_search_and_resolve() {
+        let a = Agent::new();
+        let (matches, imdb, _) = a.find_movie("pride and prejudice netflix").await.expect("find");
+        println!("matches: {}", matches.len());
+        for m in matches.iter().take(3) {
+            println!("  {:.2} [{}] {}", m.score, m.source, first(&m.title, 60));
+        }
+        let tt = matches.iter().find(|m| m.source == "ttv")
+            .expect("no ttv match for a netflix-series query");
+        // the full resolve() picks the top match (hdhub here, same title) and
+        // must still produce working links
+        let r = a.resolve("pride and prejudice netflix", None).await;
+        println!("resolve() error: {:?}", r.error);
+        assert!(r.error.is_none());
+        assert!(
+            r.qualities.iter().any(|q| !q.links.is_empty()),
+            "resolve() produced no links"
+        );
+        // and the ttv provider itself resolves end-to-end
+        let r2 = a.resolve_tt(&tt.url).await;
+        println!("ttv qualities:");
+        for q in &r2.qualities {
+            println!("  {} -> {} links, first: {:?}",
+                q.label, q.links.len(), q.links.first().map(|l| first(&l.name, 50)));
+        }
+        assert!(!r2.qualities.is_empty(), "no ttv qualities");
+        assert!(r2.qualities.iter().all(|q| !q.links.is_empty()));
+        // the first link must be a direct renewgap URL
+        let l = &r2.qualities[0].links[0];
+        assert!(l.url.contains("renewgap.com"), "not direct: {}", l.url);
+    }
+}
+
 #[cfg(test)]
 mod cf_tests {
     use super::*;
@@ -2387,6 +2675,10 @@ mod cf_tests {
     #[tokio::test]
     async fn flaresolverr_multi() {
         let a = Agent::new();
+        if std::env::var("HDTUI_FLARESOLVERR").is_err() {
+            println!("skipping: HDTUI_FLARESOLVERR not set");
+            return;
+        }
         let cases: [(&str, &str, Option<&str>); 3] = [
             ("best-moviez.ws", "https://best-moviez.ws/", Some("Best-MovieZ")),
             ("free-movies.to", "https://free-movies.to/", Some("Free movie")),
@@ -2408,8 +2700,11 @@ mod cf_tests {
     #[tokio::test]
     async fn flaresolverr_psa() {
         println!("cache dir: {:?}", cache_dir());
+        if std::env::var("HDTUI_FLARESOLVERR").is_err() {
+            println!("skipping: HDTUI_FLARESOLVERR not set");
+            return;
+        }
         let a = Agent::new();
-        assert!(a.solver.is_some(), "HDTUI_FLARESOLVERR not set");
         let html = a.get("https://psarips.is/", None).await.expect("psa");
         println!("psa len: {}", html.len());
         // session file should exist now

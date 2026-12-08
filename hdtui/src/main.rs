@@ -255,7 +255,13 @@ async fn find_movie_flow(agent: &Agent) -> dialoguer::Result<()> {
     println!("site: {}", domain.as_deref().unwrap_or("?"));
     let items: Vec<String> = candidates
         .iter()
-        .map(|m| format!("{:.2}  {}", m.score, first(&m.title, 90)))
+        .map(|m| {
+            let tag = match m.source {
+                "ttv" => "[ttv] ",
+                _ => "[hdhub] ",
+            };
+            format!("{:.2}  {}{}", m.score, tag, first(&m.title, 84))
+        })
         .collect();
     let pick = choose("Pick a match", &items)?;
     let Some(i) = pick else { return Ok(()) };

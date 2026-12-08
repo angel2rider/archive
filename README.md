@@ -74,6 +74,14 @@ matched unrelated "recent posts". IMDb canonicalisation always runs, so
 typo like "figher" is interpreted ("The Fighter") before falling back to the
 hblinks archive.
 
+**Providers:** the search pool spans two sites — HDHub4u and TodayTVSeries
+(TV series, unique method: every episode link is a base64-encoded direct
+renewgap.com URL, no shortener). Matches are tagged `[hdhub]` / `[ttv]` and the
+resolver dispatches on the provider. Optional FlareSolverr
+(`HDTUI_FLARESOLVERR=http://host:8191`) unlocks the Cloudflare-protected sites
+from the FMHY lists (psarips, best-moviez, free-movies, tuktukcinemas, mkvbase);
+solved sessions are cached ~1 h and injected into downloads too.
+
 The resolution logic also exists as Python (`hdhub_agent.py`, JSON CLI +
 HTTP API for apps and agents); the Rust TUI no longer uses it.
 
