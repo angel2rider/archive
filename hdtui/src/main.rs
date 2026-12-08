@@ -74,7 +74,7 @@ fn pause() {
 }
 
 // -------------------------------------------------------------- resolving
-async fn resolve_flow(result: agent::ResolveResult) -> dialoguer::Result<()> {
+async fn resolve_flow(agent: &agent::Agent, result: agent::ResolveResult) -> dialoguer::Result<()> {
     if let Some(err) = &result.error {
         println!("\n[!] {err}\n");
         return Ok(());
@@ -113,11 +113,11 @@ async fn resolve_flow(result: agent::ResolveResult) -> dialoguer::Result<()> {
             .collect();
         let pick = choose("Pick a quality", &items)?;
         let Some(i) = pick else { return Ok(()) };
-        quality_menu(quals[i], result.url.as_deref()).await?;
+        quality_menu(agent, quals[i], result.url.as_deref()).await?;
     }
 }
 
-async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialoguer::Result<()> {
+async fn quality_menu(agent: &agent::Agent, quality: &agent::Quality, page_url: Option<&str>) -> dialoguer::Result<()> {
     if quality.links.is_empty() {
         println!(
             "\n[!] '{}' via {} resolved but every mirror is dead (checked live).\n",
@@ -158,7 +158,7 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
             None | Some(4) => return Ok(()),
             Some(0) => {
                 let fallbacks = other_urls(&quality.links, &best.url, &mirrors);
-                do_download(&best.url, best.filename.as_deref(), best.ranged, page_url, &mirrors, &fallbacks).await;
+                do_download(agent, &best.url, best.filename.as_deref(), best.ranged, page_url, &mirrors, &fallbacks).await;
                 pause();
             }
             Some(1) => {
@@ -170,7 +170,7 @@ async fn quality_menu(quality: &agent::Quality, page_url: Option<&str>) -> dialo
                 if let Ok(Some(i)) = choose("Which link?", &items) {
                     let l = &quality.links[i];
                     let fallbacks = other_urls(&quality.links, &l.url, &[]);
-                    do_download(&l.url, l.filename.as_deref(), l.ranged, page_url, &[], &fallbacks).await;
+                    do_download(agent, &l.url, l.filename.as_deref(), l.ranged, page_url, &[], &fallbacks).await;
                     pause();
                 }
             }
@@ -214,6 +214,7 @@ fn other_urls(links: &[agent::Link], best: &str, mirrors: &[String]) -> Vec<Stri
 }
 
 async fn do_download(
+    agent: &agent::Agent,
     url: &str,
     filename: Option<&str>,
     ranged: bool,
@@ -221,7 +222,10 @@ async fn do_download(
     mirrors: &[String],
     fallbacks: &[String],
 ) {
-    match agent::Agent::download(url, filename, ranged, referer, "./downloads", mirrors, fallbacks).await {
+    match agent
+        .download(url, filename, ranged, referer, "./downloads", mirrors, fallbacks)
+        .await
+    {
         Ok(path) => println!("\nDownload complete -> {path}"),
         Err(e) => println!("\nDownload failed: {e}"),
     }
@@ -256,7 +260,7 @@ async fn find_movie_flow(agent: &Agent) -> dialoguer::Result<()> {
     let pick = choose("Pick a match", &items)?;
     let Some(i) = pick else { return Ok(()) };
     println!("Resolving every quality concurrently (no timers are opened)...");
-    resolve_flow(agent.resolve_page(&candidates[i].url, None).await).await
+    resolve_flow(agent, agent.resolve_page(&candidates[i].url, None).await).await
 }
 
 async fn page_url_flow(agent: &Agent) -> dialoguer::Result<()> {
@@ -273,7 +277,7 @@ async fn page_url_flow(agent: &Agent) -> dialoguer::Result<()> {
         return Ok(());
     }
     println!("Resolving every quality concurrently...");
-    resolve_flow(agent.resolve_page(&url, None).await).await
+    resolve_flow(agent, agent.resolve_page(&url, None).await).await
 }
 
 async fn server_link_flow(agent: &Agent) -> dialoguer::Result<()> {
@@ -282,7 +286,7 @@ async fn server_link_flow(agent: &Agent) -> dialoguer::Result<()> {
         return Ok(());
     }
     println!("Resolving...");
-    resolve_flow(agent.resolve_server_link(url.trim()).await).await
+    resolve_flow(agent, agent.resolve_server_link(url.trim()).await).await
 }
 
 fn netflix_flow() -> dialoguer::Result<()> {

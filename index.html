@@ -50,7 +50,10 @@ apt install aria2   # optional: enables the 32-connection mirror-split downloads
       Follows mirror interstitials through to the real file (Google Drive
       mirrors now resolve), and downloads single-stream from hosts that ignore
       Range instead of failing.<br>
-      sha256: <code>03de386f826c0c08526778c024396104e11176e51df402c3e83d587fb86eddb8</code>
+      Cloudflare-protected sites unlock with FlareSolverr: run it once
+      (docker run -d -p 8191:8191 ghcr.io/flaresolverr/flaresolverr:latest)
+      and export HDTUI_FLARESOLVERR=http://127.0.0.1:8191.<br>
+      sha256: <code>9dec6619c750e599642dea1a79997af0b8f8389c520855120642294b70b69820</code>
     </p>
   </main>
 <script>

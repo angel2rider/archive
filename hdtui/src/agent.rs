@@ -337,6 +337,10 @@ fn first_match<'a>(re: &Regex, text: &'a str) -> Option<&'a str> {
 pub struct Agent {
     http: reqwest::Client,
     domain: Arc<AsyncMutex<Option<String>>>,
+    /// FlareSolverr endpoint (HDTUI_FLARESOLVERR), if configured
+    solver: Option<String>,
+    /// solved Cloudflare sessions per host: (cookie header, user agent)
+    cf_sessions: Arc<AsyncMutex<HashMap<String, (String, String)>>>,
     catalog: Arc<AsyncMutex<Option<Arc<Vec<CatalogItem>>>>>,
     /// pages fetched (or prefetched) this session, keyed by URL
     pages: Arc<AsyncMutex<HashMap<String, Arc<String>>>>,
@@ -363,6 +367,10 @@ impl Agent {
             .expect("reqwest client");
         Self {
             http,
+            solver: std::env::var("HDTUI_FLARESOLVERR")
+                .ok()
+                .filter(|v| !v.trim().is_empty()),
+            cf_sessions: Arc::new(AsyncMutex::new(HashMap::new())),
             domain: Arc::new(AsyncMutex::new(None)),
             catalog: Arc::new(AsyncMutex::new(None)),
             pages: Arc::new(AsyncMutex::new(HashMap::new())),
@@ -399,9 +407,23 @@ impl Agent {
         if let Some(r) = referer {
             req = req.header("Referer", r);
         }
-        let body = match req.send().await {
+        let mut body = match req.send().await {
             Ok(resp) if resp.status().is_success() => resp.text().await.ok(),
-            _ => None,
+            Ok(resp) => {
+                let code = resp.status().as_u16();
+                let head = resp.text().await.unwrap_or_default();
+                if (code == 403 || code == 503 || code == 429)
+                    && (head.to_lowercase().contains("just a moment")
+                        || head.contains("challenge-platform")
+                        || head.to_lowercase().contains("attention required"))
+                {
+                    // Cloudflare challenge: solve it (FlareSolverr) or give up
+                    self.solve_cf(url).await
+                } else {
+                    None
+                }
+            }
+            Err(_) => None,
         }?;
         if body.len() < 262_144 {
             let mut pages = self.pages.lock().await;
@@ -411,6 +433,144 @@ impl Agent {
             pages.insert(url.to_string(), Arc::new(body.clone()));
         }
         Some(body)
+    }
+
+    fn is_cf_challenge(status: u16, body: &str) -> bool {
+        (status == 403 || status == 503 || status == 429)
+            && (body.to_lowercase().contains("just a moment")
+                || body.contains("challenge-platform")
+                || body.to_lowercase().contains("attention required"))
+    }
+
+    /// Solve a Cloudflare challenge through FlareSolverr (HDTUI_FLARESOLVERR),
+    /// harvest cf_clearance + the browser UA into the session cache, and
+    /// return the page HTML. Solves are cached ~1h per host.
+    async fn solve_cf(&self, url: &str) -> Option<String> {
+        let solver = self.solver.as_ref()?;
+        let host = url
+            .split("://")
+            .nth(1)?
+            .split('/')
+            .next()?
+            .to_string();
+
+        // fresh solved session on disk?
+        if let Some((cookie, ua)) = self.load_cf_session(&host).await {
+            self.cf_sessions
+                .lock()
+                .await
+                .insert(host.clone(), (cookie.clone(), ua.clone()));
+            if let Some(html) = self.get_with_cf(url, &cookie, &ua).await {
+                return Some(html);
+            }
+        }
+
+        let started = std::time::Instant::now();
+        let body = serde_json::json!({
+            "cmd": "request.get",
+            "url": url,
+            "maxTimeout": 120_000u64,
+        });
+        let resp = self
+            .http
+            .post(format!("{solver}/v1"))
+            .json(&body)
+            .timeout(Duration::from_secs(150))
+            .send()
+            .await
+            .ok()?;
+        let v: Value = resp.json().await.ok()?;
+        if v.get("status").and_then(|s| s.as_str()) != Some("ok") {
+            eprintln!(
+                "[flaresolverr] could not solve {} ({})",
+                host,
+                v.get("message").and_then(|m| m.as_str()).unwrap_or("?")
+            );
+            return None;
+        }
+        let ua = v["solution"]["userAgent"].as_str().unwrap_or(UA).to_string();
+        let mut cookie = String::new();
+        for c in v["solution"]["cookies"].as_array().unwrap_or(&vec![]) {
+            let name = c["name"].as_str().unwrap_or("");
+            let value = c["value"].as_str().unwrap_or("");
+            if !name.is_empty() {
+                if !cookie.is_empty() {
+                    cookie.push_str("; ");
+                }
+                cookie.push_str(name);
+                cookie.push('=');
+                cookie.push_str(value);
+            }
+        }
+        if cookie.is_empty() {
+            return None;
+        }
+        self.cf_sessions
+            .lock()
+            .await
+            .insert(host.clone(), (cookie.clone(), ua.clone()));
+        self.save_cf_session(&host, &cookie, &ua).await;
+        eprintln!("[flaresolverr] solved {} in {:?}", host, started.elapsed());
+        let html = v["solution"]["response"].as_str().map(|s| s.to_string());
+        // warm the direct path: subsequent fetches skip the solver entirely
+        if let Some(html) = html.clone() {
+            let mut pages = self.pages.lock().await;
+            pages.insert(url.to_string(), Arc::new(html.clone()));
+        }
+        html
+    }
+
+    async fn get_with_cf(&self, url: &str, cookie: &str, ua: &str) -> Option<String> {
+        let resp = self
+            .http
+            .get(url)
+            .header(reqwest::header::USER_AGENT, ua)
+            .header(reqwest::header::COOKIE, cookie)
+            .send()
+            .await
+            .ok()?;
+        if resp.status().is_success() {
+            resp.text().await.ok()
+        } else {
+            None
+        }
+    }
+
+    fn cf_cache_path(&self, host: &str) -> PathBuf {
+        self.cache_dir.join(format!("cf-{}.json", host))
+    }
+
+    async fn load_cf_session(&self, host: &str) -> Option<(String, String)> {
+        let path = self.cf_cache_path(host);
+        let raw = tokio::fs::read_to_string(path).await.ok()?;
+        let v: Value = serde_json::from_str(&raw).ok()?;
+        let ts = v["ts"].as_i64()?;
+        if (ts as i64) + 3600 < chrono_now() {
+            return None; // cf_clearance is typically valid ~30m-2h
+        }
+        Some((
+            v["cookie"].as_str()?.to_string(),
+            v["ua"].as_str()?.to_string(),
+        ))
+    }
+
+    async fn save_cf_session(&self, host: &str, cookie: &str, ua: &str) {
+        let path = self.cf_cache_path(host);
+        if let Some(dir) = path.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        let v = serde_json::json!({"cookie": cookie, "ua": ua, "ts": chrono_now()});
+        let _ = tokio::fs::write(path, serde_json::to_string(&v).unwrap_or_default()).await;
+    }
+
+    /// cf_clearance + matching UA for a URL's host, if we have a solved session
+    pub async fn cf_session_for(&self, url: &str) -> Option<(String, String)> {
+        let host = url.split("://").nth(1)?.split('/').next()?.to_string();
+        let mem = self.cf_sessions.lock().await.get(&host).cloned();
+        if let Some(s) = mem {
+            return Some(s);
+        }
+        self.load_cf_session(&host).await
     }
 
     /// Fetch pages in the background so the user's next pick is instant.
@@ -1705,6 +1865,7 @@ impl Agent {
     /// fails, each of `fallbacks` is tried in turn — a dead mirror must never
     /// be the end of the road.
     pub async fn download(
+        &self,
         url: &str,
         filename: Option<&str>,
         ranged: bool,
@@ -1713,6 +1874,7 @@ impl Agent {
         mirrors: &[String],
         fallbacks: &[String],
     ) -> Result<String, String> {
+        let cf_session = self.cf_session_for(url);
         tokio::fs::create_dir_all(output_dir)
             .await
             .map_err(|e| e.to_string())?;
@@ -1726,11 +1888,12 @@ impl Agent {
             }
         }
         let mut last_err = String::from("no download attempt was made");
+        let cf = cf_session.await;
         for (i, urls) in attempts.iter().enumerate() {
             if i > 0 {
                 println!("  retrying with the next mirror...");
             }
-            match Self::download_once(urls, &name, ranged, referer, output_dir).await {
+            match Self::download_once(urls, &name, ranged, referer, output_dir, cf.clone()).await {
                 Ok(path) => return Ok(path),
                 Err(e) => last_err = e,
             }
@@ -1744,6 +1907,7 @@ impl Agent {
         ranged: bool,
         referer: Option<&str>,
         output_dir: &str,
+        cf: Option<(String, String)>,
     ) -> Result<String, String> {
         let primary = &urls[0];
         let dest = format!("{output_dir}/{filename}");
@@ -1761,8 +1925,13 @@ impl Agent {
                 "--file-allocation=none", "--max-tries=5",
                 "--connect-timeout", "10", "--timeout", "30",
                 "-d", output_dir, "-o", filename,
-                "--referer", referer.unwrap_or(primary), primary,
+                "--referer", referer.unwrap_or(primary),
             ]);
+            if let Some((cookie, ua)) = &cf {
+                cmd.arg(format!("--header=Cookie: {cookie}"));
+                cmd.arg(format!("--user-agent={ua}"));
+            }
+            cmd.arg(primary);
             if ranged {
                 for u in &urls[1..] {
                     cmd.arg(u);
@@ -1778,6 +1947,10 @@ impl Agent {
             }
             if let Some(r) = referer {
                 cmd.args(["-e", r]);
+            }
+            if let Some((cookie, ua)) = &cf {
+                cmd.arg(format!("-H Cookie: {cookie}"));
+                cmd.arg(format!("-A {ua}"));
             }
             cmd.kill_on_drop(true);
             cmd.status().await.map_err(|e| e.to_string())?
@@ -1803,6 +1976,13 @@ impl Agent {
         }
         Ok(dest)
     }
+}
+
+fn chrono_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn first(s: &str, n: usize) -> String {
@@ -2024,7 +2204,7 @@ mod tests {
         let _ = tokio::fs::remove_dir_all(&dir).await;
         println!("downloading {} as {:?}", best.url, best.filename);
         let task = tokio::spawn(async move {
-            Agent::download(&best.url, best.filename.as_deref(), best.ranged, Some(url), &dir_s, &[], &[]).await
+            a.download(&best.url, best.filename.as_deref(), best.ranged, Some(url), &dir_s, &[], &[]).await
         });
         tokio::time::sleep(Duration::from_secs(8)).await;
         task.abort();
@@ -2136,8 +2316,11 @@ mod tests {
         let dir = std::env::temp_dir().join("hdtui-gd-test");
         let dir_s = dir.to_string_lossy().to_string();
         let _ = tokio::fs::remove_dir_all(&dir).await;
+        let agent = Agent::new();
         let task = tokio::spawn(async move {
-            Agent::download(&best.url, best.filename.as_deref(), best.ranged, None, &dir_s, &[], &[]).await
+            agent
+                .download(&best.url, best.filename.as_deref(), best.ranged, None, &dir_s, &[], &[])
+                .await
         });
         tokio::time::sleep(Duration::from_secs(8)).await;
         task.abort();
@@ -2195,4 +2378,42 @@ fn candidates() -> Vec<String> {
         push(format!("hdhub4u.{tld}"));
     }
     out
+}
+
+#[cfg(test)]
+mod cf_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn flaresolverr_multi() {
+        let a = Agent::new();
+        let cases: [(&str, &str, Option<&str>); 3] = [
+            ("best-moviez.ws", "https://best-moviez.ws/", Some("Best-MovieZ")),
+            ("free-movies.to", "https://free-movies.to/", Some("Free movie")),
+            ("tuktukcinemas.com", "https://tuktukcinemas.com/", None),
+        ];
+        for (host, url, expect) in cases {
+            match a.get(url, None).await {
+                Some(h) => println!(
+                    "{host}: {} bytes; title-match: {:?}",
+                    h.len(),
+                    expect.map(|e| h.contains(e))
+                ),
+                None => println!("{host}: FAILED"),
+            }
+        }
+    }
+
+
+    #[tokio::test]
+    async fn flaresolverr_psa() {
+        println!("cache dir: {:?}", cache_dir());
+        let a = Agent::new();
+        assert!(a.solver.is_some(), "HDTUI_FLARESOLVERR not set");
+        let html = a.get("https://psarips.is/", None).await.expect("psa");
+        println!("psa len: {}", html.len());
+        // session file should exist now
+        println!("session cached: {:?}", a.load_cf_session("psarips.is").await.is_some());
+        assert!(html.contains("PSArips") || html.len() > 50_000);
+    }
 }
