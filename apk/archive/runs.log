@@ -179,3 +179,8 @@
 2026-12-14T12:15:01Z   [rockmods] hollow-knight-silksong-mod-apk  (dry run)
 2026-12-14T12:15:17Z     resolve failed: FetchError: stage 5: final page not reached (no download button) [HTTP 200, 5598 B] Download File: hollow-knight-silksong_1.1.33339-v8_ROCKMODS.NET — ZincDrive { "@context": "https://schema.org", "@type": "WebPage", "name": 'Download File: hollow-knight-silksong_1.1.33339-v8_ROCKMODS.NET \u2014 ZincDrive', "description": 'Download hollow-knight-silksong_1.1.33339-v8_ROCKMODS.NET (2
 2026-12-14T12:15:17Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 1, "bytes": 0}
+2026-12-14T12:16:09Z   discovered rockmods: 0 seen, 0 new
+2026-12-14T12:16:09Z run 11: 1 app(s) from rockmods (limit 1, cap 30.0 GiB, delay 0.0s, concurrency 1, conns 1)
+2026-12-14T12:16:09Z   [rockmods] hollow-knight-silksong-mod-apk  (dry run)
+2026-12-14T12:18:16Z     would fetch Download Mod1  https://zdrive.to/download/eyJpdiI6IjlTSTN1MzBEZkd1Z2ovL0QwSW4rQnc9PSIsInZhbHVlIjoiZGdDZit
+2026-12-14T12:18:16Z done: {"discovered": 0, "resolved": 1, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
