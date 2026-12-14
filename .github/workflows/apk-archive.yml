@@ -91,6 +91,7 @@ jobs:
           python3 -m pip install --quiet "curl_cffi>=0.7" "huggingface_hub>=2.7"
 
       - name: Check HF access
+        if: ${{ !inputs.dry_run }}
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_BUCKET: ${{ vars.HF_BUCKET || 'sacreblue/apk' }}
