@@ -775,3 +775,26 @@
 2026-12-14T15:47:30Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/merge-gems-party-time-41497
 2026-12-14T15:47:31Z   source androeed done: dl=0 up=0 fail=6 0 B in 6s
 2026-12-14T15:47:31Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 6, "bytes": 0}
+2026-12-14T15:48:23Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:48:23Z run 24: 6 app(s) from androeed (limit 6, cap 4.0 GiB, delay 1.0s, concurrency 6, conns 16)
+2026-12-14T15:48:23Z   source androeed: 6 app(s), 6 lane(s)
+2026-12-14T15:48:23Z   [androeed] mini-tactics-42503  attempt 1
+2026-12-14T15:48:24Z     fetching Mini_Tactics_1_1_2_5edc2cc87289fa4f.apk
+2026-12-14T15:48:24Z   [androeed] cube-topia-3d-42502  attempt 1
+2026-12-14T15:48:25Z     fetching Cube_Topia_3D1_24_0_49_cf2f8a8e364b72ee.apk
+2026-12-14T15:48:25Z   [androeed] your-only-move-is-hustle-42495  attempt 1
+2026-12-14T15:48:26Z     fetching Your_Only_Move_Is_Hustle_v1_11_0_mod_0d75bcce892fba58.apk
+2026-12-14T15:48:26Z   [androeed] shadow-war-idle-rpg-survival-42491  attempt 1
+2026-12-14T15:48:27Z   [androeed] mpv-android-42489  attempt 1
+2026-12-14T15:48:27Z     fetching Shadow_War_718e1be6870c24b6.apk
+2026-12-14T15:48:28Z   [androeed] bloodless-42486  attempt 1
+2026-12-14T15:48:29Z     fetching mpv-android-MPCVR-TV-armeabi-v7a_5a95919353c84e84.apk
+2026-12-14T15:48:31Z     fetching Bloodless_v1_3_11_mod_979b8619e8f3eb9a.apk
+2026-12-14T15:48:32Z     uploaded -> sacreblue/apk/androeed/2026-12/mini-tactics-42503__Mini_Tactics_1_1_2_5edc2cc87289fa4f.apk (169 MB dl 36.3 MB/s up 52.4 MB/s)
+2026-12-14T15:48:33Z     uploaded -> sacreblue/apk/androeed/2026-12/your-only-move-is-hustle-42495__Your_Only_Move_Is_Hustle_v1_11_0_mod_0d75bcce892fba58.apk (56 MB dl 13.0 MB/s up 24.9 MB/s)
+2026-12-14T15:48:38Z     uploaded -> sacreblue/apk/androeed/2026-12/mpv-android-42489__mpv-android-MPCVR-TV-armeabi-v7a_5a95919353c84e84.apk (16 MB dl 2.1 MB/s up 15.4 MB/s)
+2026-12-14T15:48:38Z     uploaded -> sacreblue/apk/androeed/2026-12/cube-topia-3d-42502__Cube_Topia_3D1_24_0_49_cf2f8a8e364b72ee.apk (165 MB dl 15.6 MB/s up 77.4 MB/s)
+2026-12-14T15:48:51Z     uploaded -> sacreblue/apk/androeed/2026-12/shadow-war-idle-rpg-survival-42491__Shadow_War_718e1be6870c24b6.apk (219 MB dl 10.4 MB/s up 84.9 MB/s)
+2026-12-14T15:48:52Z     uploaded -> sacreblue/apk/androeed/2026-12/bloodless-42486__Bloodless_v1_3_11_mod_979b8619e8f3eb9a.apk (433 MB dl 25.1 MB/s up 133.4 MB/s)
+2026-12-14T15:48:52Z   source androeed done: dl=6 up=6 fail=0 1009.4 MB in 28s
+2026-12-14T15:48:52Z done: {"discovered": 0, "resolved": 6, "downloaded": 6, "uploaded": 6, "failed": 0, "bytes": 1058415464}
