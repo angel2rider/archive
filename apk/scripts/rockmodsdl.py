@@ -521,6 +521,10 @@ class Zinc:
             cfg = self.config(html) or cfg
 
         if "btn-download" not in html and not self.config(html):
+            if os.environ.get("ROCKMODS_DEBUG"):
+                print(f"STAGE5_HTML_BEGIN {base}", flush=True)
+                print(html, flush=True)
+                print("STAGE5_HTML_END", flush=True)
             snippet = _text(html)[:300].replace("\n", " ")
             raise FetchError(f"stage 5: final page not reached (no download button) "
                              f"[HTTP {st}, {len(html)} B] {snippet}")

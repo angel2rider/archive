@@ -106,6 +106,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_BUCKET: ${{ vars.HF_BUCKET || 'sacreblue/apk' }}
           MODYOLO_COOKIE: ${{ secrets.MODYOLO_COOKIE }}
+          ROCKMODS_DEBUG: "1"
           MODYOLO_UA: ${{ secrets.MODYOLO_UA }}
           IN_SOURCES: ${{ inputs.sources }}
           IN_ONLY: ${{ inputs.only }}
