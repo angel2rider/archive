@@ -167,3 +167,10 @@
 2026-12-14T12:10:46Z   [rockmods] spider-fighter-3-mod-apk  attempt 1
 2026-12-14T12:11:00Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
 2026-12-14T12:11:01Z   [rockmods] drag-bike-201m-sunmori-mod-apk  attempt 1
+2026-12-14T12:13:25Z   discovered rockmods: 0 seen, 0 new
+2026-12-14T12:13:25Z run 9: 2 app(s) from rockmods (limit 2, cap 30.0 GiB, delay 0.0s, concurrency 1, conns 1)
+2026-12-14T12:13:25Z   [rockmods] hollow-knight-silksong-mod-apk  (dry run)
+2026-12-14T12:13:41Z     resolve failed: FetchError: stage 5: final page not reached (no download button) [HTTP 200, 5598 B] Download File: hollow-knight-silksong_1.1.33339-v8_ROCKMODS.NET — ZincDrive { "@context": "https://schema.org", "@type": "WebPage", "name": 'Download File: hollow-knight-silksong_1.1.33339-v8_ROCKMODS.NET \u2014 ZincDrive', "description": 'Download hollow-knight-silksong_1.1.33339-v8_ROCKMODS.NET (2
+2026-12-14T12:13:41Z   [rockmods] lose-weight-app-for-men-mod-apk  (dry run)
+2026-12-14T12:13:56Z     resolve failed: FetchError: stage 5: final page not reached (no download button) [HTTP 200, 5553 B] Download File: LoseWeightAppforMenv2.4.45125_ROCKMODS.NET — ZincDrive { "@context": "https://schema.org", "@type": "WebPage", "name": 'Download File: LoseWeightAppforMenv2.4.45125_ROCKMODS.NET \u2014 ZincDrive', "description": 'Download LoseWeightAppforMenv2.4.45125_ROCKMODS.NET (30.04 MB), uploaded
+2026-12-14T12:13:56Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 2, "bytes": 0}
