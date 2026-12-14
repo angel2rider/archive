@@ -36,6 +36,7 @@ androeed: /sitemap-apps-<n>.xml             19,988 + 2,145 app URLs
 from __future__ import annotations
 
 import base64
+import html as htmllib
 import re
 from urllib.parse import unquote, urlparse
 
@@ -123,17 +124,23 @@ def listing_androeed(pages: int) -> list[str]:
     return out
 
 
+def _androeed_token(token_url: str) -> str:
+    tail = htmllib.unescape(token_url.split("t=", 1)[-1]).split("&", 1)[0]
+    m = re.match(r"[A-Za-z0-9_\-+/=]+", unquote(tail))
+    return m.group(0) if m else ""
+
+
 def _androeed_filename(token_url: str) -> str:
-    raw_token = unquote(token_url.split("t=", 1)[-1].split("&", 1)[0])
+    raw_token = _androeed_token(token_url)
     try:
-        raw = base64.urlsafe_b64decode(raw_token + "=" * (-len(raw_token) % 4))
+        raw = base64.b64decode(raw_token + "=" * (-len(raw_token) % 4))
         m = re.search(rb"https://[^|]+\.(?:apk|apks|xapk|zip)", raw)
         if m:
             return _filename(m.group(0).decode("utf-8", "replace"))
         print(f"  androeed: no filename in token ({raw[:60]!r})", flush=True)
     except Exception as e:
         print(f"  androeed: token decode failed: {type(e).__name__}: {e} "
-              f"(len={len(raw_token)}, head={raw_token[:24]}...)", flush=True)
+              f"(len={len(raw_token)}, token={raw_token[-48:]!r})", flush=True)
     return "file.apk"
 
 
