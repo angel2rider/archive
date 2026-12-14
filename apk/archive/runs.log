@@ -798,3 +798,20 @@
 2026-12-14T15:48:52Z     uploaded -> sacreblue/apk/androeed/2026-12/bloodless-42486__Bloodless_v1_3_11_mod_979b8619e8f3eb9a.apk (433 MB dl 25.1 MB/s up 133.4 MB/s)
 2026-12-14T15:48:52Z   source androeed done: dl=6 up=6 fail=0 1009.4 MB in 28s
 2026-12-14T15:48:52Z done: {"discovered": 0, "resolved": 6, "downloaded": 6, "uploaded": 6, "failed": 0, "bytes": 1058415464}
+2026-12-14T15:49:44Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:49:44Z run 25: 4 app(s) from androeed (limit 4, cap 4.0 GiB, delay 1.0s, concurrency 4, conns 32)
+2026-12-14T15:49:44Z   source androeed: 4 app(s), 4 lane(s)
+2026-12-14T15:49:44Z   [androeed] happy-tidy-room-42485  attempt 1
+2026-12-14T15:49:45Z     fetching Happy_Tidy_Room_2_3_bd8573f60b95f134.apk
+2026-12-14T15:49:45Z   [androeed] virtual-pool-42484  attempt 1
+2026-12-14T15:49:46Z   [androeed] wood-quiz-blast-trivia-blocks-42483  attempt 1
+2026-12-14T15:49:46Z     fetching Virtual_Pool_4_34_491833da9d1c987a.apk
+2026-12-14T15:49:47Z   [androeed] truck-simulator-evo-drive-usa-42482  attempt 1
+2026-12-14T15:49:47Z     fetching TriviaBlocks_2_14_307_e3730eede756f2b1.apk
+2026-12-14T15:49:48Z     fetching Truck_simulator_drive_Usa_bc88e77c3b486d20.apk
+2026-12-14T15:50:02Z     uploaded -> sacreblue/apk/androeed/2026-12/wood-quiz-blast-trivia-blocks-42483__TriviaBlocks_2_14_307_e3730eede756f2b1.apk (121 MB dl 10.3 MB/s up 39.4 MB/s)
+2026-12-14T15:50:10Z     uploaded -> sacreblue/apk/androeed/2026-12/virtual-pool-42484__Virtual_Pool_4_34_491833da9d1c987a.apk (384 MB dl 18.3 MB/s up 136.1 MB/s)
+2026-12-14T15:50:35Z     uploaded -> sacreblue/apk/androeed/2026-12/truck-simulator-evo-drive-usa-42482__Truck_simulator_drive_Usa_bc88e77c3b486d20.apk (1542 MB dl 37.9 MB/s up 267.2 MB/s)
+2026-12-14T15:51:08Z     uploaded -> sacreblue/apk/androeed/2026-12/happy-tidy-room-42485__Happy_Tidy_Room_2_3_bd8573f60b95f134.apk (304 MB dl 3.8 MB/s up 94.9 MB/s)
+2026-12-14T15:51:08Z   source androeed done: dl=4 up=4 fail=0 2.2 GB in 84s
+2026-12-14T15:51:08Z done: {"discovered": 0, "resolved": 4, "downloaded": 4, "uploaded": 4, "failed": 0, "bytes": 2351085676}
