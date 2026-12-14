@@ -184,3 +184,30 @@
 2026-12-14T12:16:09Z   [rockmods] hollow-knight-silksong-mod-apk  (dry run)
 2026-12-14T12:18:16Z     would fetch Download Mod1  https://zdrive.to/download/eyJpdiI6IjlTSTN1MzBEZkd1Z2ovL0QwSW4rQnc9PSIsInZhbHVlIjoiZGdDZit
 2026-12-14T12:18:16Z done: {"discovered": 0, "resolved": 1, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T12:19:08Z   discovered an1: 0 seen, 0 new
+2026-12-14T12:19:09Z   discovered apkvision: 0 seen, 0 new
+2026-12-14T12:19:09Z   discovered liteapks: 0 seen, 0 new
+2026-12-14T12:19:09Z   discovered rockmods: 0 seen, 0 new
+2026-12-14T12:19:09Z run 12: 140 app(s) from an1,apkvision,liteapks,rockmods (limit 200, cap 40.0 GiB, delay 1.0s, concurrency 12, conns 4)
+2026-12-14T12:19:09Z   [liteapks] happy-color-coloring-book  attempt 2
+2026-12-14T12:19:09Z     resolve failed: FetchError: https://liteapks.com/happy-color-coloring-book.html -> HTTP 404
+2026-12-14T12:19:10Z   [rockmods] hollow-knight-silksong-mod-apk  attempt 2
+2026-12-14T12:19:11Z   [rockmods] lose-weight-app-for-men-mod-apk  attempt 2
+2026-12-14T12:21:16Z     fetching Download Mod1
+2026-12-14T12:21:18Z     fetching Download
+2026-12-14T12:21:25Z     uploaded -> sacreblue/apk/rockmods/2026-12/lose-weight-app-for-men-mod-apk__Download
+2026-12-14T12:21:25Z   [rockmods] takashi-ninja-samurai-game-mod-apk  attempt 2
+2026-12-14T12:23:32Z     fetching 7KPGihmUbiT7
+2026-12-14T12:23:33Z     file failed: RuntimeError: HTTP 404 b''
+2026-12-14T12:23:33Z     fetching R7HQiONFCCwu
+2026-12-14T12:24:06Z     uploaded -> sacreblue/apk/rockmods/2026-12/takashi-ninja-samurai-game-mod-apk__R7HQiONFCCwu
+2026-12-14T12:24:06Z   [rockmods] bus-company-manager-mod-apk  attempt 2
+2026-12-14T12:26:01Z     uploaded -> sacreblue/apk/rockmods/2026-12/hollow-knight-silksong-mod-apk__Download Mod1
+2026-12-14T12:26:01Z   [rockmods] dynoracer-racing-mod-apk  attempt 2
+2026-12-14T12:26:13Z     fetching qXUlnkpa7Udb
+2026-12-14T12:26:51Z     uploaded -> sacreblue/apk/rockmods/2026-12/bus-company-manager-mod-apk__qXUlnkpa7Udb
+2026-12-14T12:26:51Z   [rockmods] stick-war-saga-mod-apk  attempt 2
+2026-12-14T12:28:07Z     fetching onD6FHewO8_U
+2026-12-14T12:28:45Z     uploaded -> sacreblue/apk/rockmods/2026-12/dynoracer-racing-mod-apk__onD6FHewO8_U
+2026-12-14T12:28:45Z   [rockmods] elite-auto-brazil-mod-apk  attempt 1
+2026-12-14T12:28:58Z     fetching 3W7rW3NlBxfS
