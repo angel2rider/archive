@@ -211,3 +211,419 @@
 2026-12-14T12:28:45Z     uploaded -> sacreblue/apk/rockmods/2026-12/dynoracer-racing-mod-apk__onD6FHewO8_U
 2026-12-14T12:28:45Z   [rockmods] elite-auto-brazil-mod-apk  attempt 1
 2026-12-14T12:28:58Z     fetching 3W7rW3NlBxfS
+2026-12-14T12:32:27Z   discovered an1: 0 seen, 0 new
+2026-12-14T12:32:27Z   discovered apkvision: 0 seen, 0 new
+2026-12-14T12:32:27Z   discovered liteapks: 0 seen, 0 new
+2026-12-14T12:32:27Z   discovered rockmods: 0 seen, 0 new
+2026-12-14T12:32:27Z run 13: 136 app(s) from an1,apkvision,liteapks,rockmods (limit 200, cap 40.0 GiB, delay 1.0s, concurrency 12, conns 4)
+2026-12-14T12:32:27Z   source rockmods: 34 app(s), 2 lane(s)
+2026-12-14T12:32:27Z   source liteapks: 56 app(s), 3 lane(s)
+2026-12-14T12:32:27Z   source an1: 32 app(s), 3 lane(s)
+2026-12-14T12:32:27Z   [rockmods] takashi-ninja-samurai-game-mod-apk  attempt 3
+2026-12-14T12:32:27Z   source apkvision: 14 app(s), 3 lane(s)
+2026-12-14T12:32:27Z   [liteapks] happy-color-coloring-book  attempt 3
+2026-12-14T12:32:27Z   [apkvision] google-cast-receiver-18653  attempt 1
+2026-12-14T12:32:27Z   [an1] 7406-planbet-apk  attempt 1
+2026-12-14T12:32:28Z     resolve failed: FetchError: https://liteapks.com/happy-color-coloring-book.html -> HTTP 404
+2026-12-14T12:32:28Z     fetching planbet_258.1.0-an1.com.apk
+2026-12-14T12:32:28Z     fetching v3.72.446070-apk
+2026-12-14T12:32:28Z   [rockmods] stick-war-saga-mod-apk  attempt 3
+2026-12-14T12:32:28Z   [liteapks] factory-world-connect-map  attempt 1
+2026-12-14T12:32:28Z   [apkvision] ski-tracks-18272  attempt 1
+2026-12-14T12:32:28Z   [an1] 7542-spinbetter-apk  attempt 1
+2026-12-14T12:32:28Z     fetching spinbetter_258.1.0-an1.com.apk
+2026-12-14T12:32:29Z     fetching v1.3.7-apk
+2026-12-14T12:32:29Z     fetching mirror 1 (direct)
+2026-12-14T12:32:29Z   [apkvision] fake-gps-location-18113  attempt 1
+2026-12-14T12:32:29Z   [liteapks] travel-town  attempt 1
+2026-12-14T12:32:29Z   [an1] 7483-22bet-apk  attempt 1
+2026-12-14T12:32:29Z     fetching v2.0.7-apk
+2026-12-14T12:32:30Z     fetching 22bet_258.2.0-an1.com.apk
+2026-12-14T12:32:30Z     fetching mirror 1 (direct)
+2026-12-14T12:32:30Z   [liteapks] pocket-ants-colony-simulator  attempt 1
+2026-12-14T12:32:31Z     fetching mirror 1 (direct)
+2026-12-14T12:32:31Z     uploaded -> sacreblue/apk/apkvision/2026-12/fake-gps-location-18113__v2.0.7-apk
+2026-12-14T12:32:31Z   [apkvision] minimal-o-icon-pack-17688  attempt 1
+2026-12-14T12:32:31Z     fetching v1.1.2-apk
+2026-12-14T12:32:31Z     uploaded -> sacreblue/apk/apkvision/2026-12/ski-tracks-18272__v1.3.7-apk
+2026-12-14T12:32:31Z     uploaded -> sacreblue/apk/an1/2026-12/7542-spinbetter-apk__spinbetter_258.1.0-an1.com.apk
+2026-12-14T12:32:31Z   [an1] 7633-winwin-apk  attempt 1
+2026-12-14T12:32:31Z     fetching winwin_258.3.0-an1.com.apk
+2026-12-14T12:32:32Z   [apkvision] netx-pro-16652  attempt 1
+2026-12-14T12:32:32Z     uploaded -> sacreblue/apk/an1/2026-12/7406-planbet-apk__planbet_258.1.0-an1.com.apk
+2026-12-14T12:32:32Z     fetching v4.0.1.0-apk
+2026-12-14T12:32:32Z   [an1] 7588-fastpari-apk  attempt 1
+2026-12-14T12:32:32Z     fetching fastpari_258.3.0-an1.com.apk
+2026-12-14T12:32:32Z     uploaded -> sacreblue/apk/apkvision/2026-12/google-cast-receiver-18653__v3.72.446070-apk
+2026-12-14T12:32:33Z   [apkvision] samsung-pass-15755  attempt 1
+2026-12-14T12:32:33Z     fetching v1.4.11.1-apk
+2026-12-14T12:32:34Z     uploaded -> sacreblue/apk/apkvision/2026-12/minimal-o-icon-pack-17688__v1.1.2-apk
+2026-12-14T12:32:34Z   [apkvision] firefox-os-launcher-15178  attempt 1
+2026-12-14T12:32:34Z     uploaded -> sacreblue/apk/an1/2026-12/7483-22bet-apk__22bet_258.2.0-an1.com.apk
+2026-12-14T12:32:34Z   [an1] 7649-betjam-apk  attempt 1
+2026-12-14T12:32:34Z     fetching v145.0.1-apk
+2026-12-14T12:32:34Z     uploaded -> sacreblue/apk/an1/2026-12/7633-winwin-apk__winwin_258.3.0-an1.com.apk
+2026-12-14T12:32:34Z     fetching betjam_258.3.0-an1.com.apk
+2026-12-14T12:32:34Z     uploaded -> sacreblue/apk/apkvision/2026-12/netx-pro-16652__v4.0.1.0-apk
+2026-12-14T12:32:34Z     uploaded -> sacreblue/apk/liteapks/2026-12/factory-world-connect-map__mirror 1 (direct)
+2026-12-14T12:32:34Z   [liteapks] touchgrind-scooter  attempt 1
+2026-12-14T12:32:34Z     uploaded -> sacreblue/apk/an1/2026-12/7588-fastpari-apk__fastpari_258.3.0-an1.com.apk
+2026-12-14T12:32:34Z     fetching mirror 1 (direct)
+2026-12-14T12:32:35Z   [apkvision] 3d-parallax-weather-15186  attempt 1
+2026-12-14T12:32:35Z   [an1] 7622-dbbet-apk  attempt 1
+2026-12-14T12:32:35Z     uploaded -> sacreblue/apk/liteapks/2026-12/pocket-ants-colony-simulator__mirror 1 (direct)
+2026-12-14T12:32:35Z     fetching dbbet_258.3.0-an1.com.apk
+2026-12-14T12:32:35Z     fetching v1.7-apk
+2026-12-14T12:32:35Z   [liteapks] zombie-monsters-dead-horror  attempt 1
+2026-12-14T12:32:36Z     uploaded -> sacreblue/apk/liteapks/2026-12/travel-town__mirror 1 (direct)
+2026-12-14T12:32:36Z     fetching mirror 1 (direct)
+2026-12-14T12:32:36Z   [an1] 7387-luckypari-apk  attempt 1
+2026-12-14T12:32:36Z     fetching luckypari_258.3.0-an1.com.apk
+2026-12-14T12:32:36Z   [liteapks] the-rich-king-clicker  attempt 1
+2026-12-14T12:32:36Z     fetching mirror 1 (direct)
+2026-12-14T12:32:37Z     uploaded -> sacreblue/apk/apkvision/2026-12/samsung-pass-15755__v1.4.11.1-apk
+2026-12-14T12:32:37Z   [apkvision] snapshot-screenshots-pro-15055  attempt 1
+2026-12-14T12:32:37Z     uploaded -> sacreblue/apk/an1/2026-12/7649-betjam-apk__betjam_258.3.0-an1.com.apk
+2026-12-14T12:32:37Z   [an1] 7390-megapari-apk  attempt 1
+2026-12-14T12:32:37Z     fetching v2.0.1-apk
+2026-12-14T12:32:37Z     fetching megapari_258.1.0-an1.com.apk
+2026-12-14T12:32:37Z     file failed: RuntimeError: HTTP 429 b''
+2026-12-14T12:32:37Z     uploaded -> sacreblue/apk/apkvision/2026-12/3d-parallax-weather-15186__v1.7-apk
+2026-12-14T12:32:38Z     uploaded -> sacreblue/apk/an1/2026-12/7622-dbbet-apk__dbbet_258.3.0-an1.com.apk
+2026-12-14T12:32:38Z   [apkvision] solo-vpn-one-tap-free-proxy-14506  attempt 1
+2026-12-14T12:32:38Z   [an1] 7391-melbet-apk  attempt 1
+2026-12-14T12:32:38Z     fetching melbet-258.3.0-an1.com.apk
+2026-12-14T12:32:38Z     fetching v1.28-apk
+2026-12-14T12:32:38Z     file failed: RuntimeError: HTTP 429 b''
+2026-12-14T12:32:39Z   [apkvision] private-zone-applock-vault-14462  attempt 1
+2026-12-14T12:32:39Z     fetching v4.2.6-apk
+2026-12-14T12:32:39Z     file failed: RuntimeError: HTTP 429 b''
+2026-12-14T12:32:39Z     uploaded -> sacreblue/apk/liteapks/2026-12/the-rich-king-clicker__mirror 1 (direct)
+2026-12-14T12:32:39Z   [liteapks] maximus-2-fantasy-beat-em-up  attempt 1
+2026-12-14T12:32:40Z     fetching mirror 1 (direct)
+2026-12-14T12:32:40Z     uploaded -> sacreblue/apk/an1/2026-12/7390-megapari-apk__megapari_258.1.0-an1.com.apk
+2026-12-14T12:32:40Z   [an1] 7505-wowbet-apk  attempt 1
+2026-12-14T12:32:40Z     fetching wowbet_258.3.0-an1.com.apk
+2026-12-14T12:32:40Z   [apkvision] oscilab-pro-groovebox-amp-midi-7411  attempt 1
+2026-12-14T12:32:40Z     uploaded -> sacreblue/apk/an1/2026-12/7387-luckypari-apk__luckypari_258.3.0-an1.com.apk
+2026-12-14T12:32:40Z     fetching v1.5.7-apk
+2026-12-14T12:32:41Z   [an1] 7213-8888star-apk  attempt 1
+2026-12-14T12:32:41Z     uploaded -> sacreblue/apk/an1/2026-12/7391-melbet-apk__melbet-258.3.0-an1.com.apk
+2026-12-14T12:32:41Z     fetching 888starz_258.2.0-an1.com.apk
+2026-12-14T12:32:41Z   [apkvision] fast-reboot-pro-6848  attempt 1
+2026-12-14T12:32:41Z     fetching v5.0-apk
+2026-12-14T12:32:41Z     file failed: RuntimeError: HTTP 429 b''
+2026-12-14T12:32:42Z   [an1] 7533-coldbet-apk  attempt 1
+2026-12-14T12:32:42Z     fetching coldbet_258.1.0-an1.com.apk
+2026-12-14T12:32:42Z   [apkvision] unicorn-adblocker-6670  attempt 1
+2026-12-14T12:32:42Z     fetching v1.6.5-apk
+2026-12-14T12:32:42Z     file failed: RuntimeError: HTTP 429 b''
+2026-12-14T12:32:43Z     uploaded -> sacreblue/apk/apkvision/2026-12/oscilab-pro-groovebox-amp-midi-7411__v1.5.7-apk
+2026-12-14T12:32:43Z     uploaded -> sacreblue/apk/an1/2026-12/7505-wowbet-apk__wowbet_258.3.0-an1.com.apk
+2026-12-14T12:32:43Z   [an1] 7126-1xbet-apk-1  attempt 1
+2026-12-14T12:32:43Z     fetching 1xbet-260.4.0-an1.com.apk
+2026-12-14T12:32:43Z     uploaded -> sacreblue/apk/liteapks/2026-12/zombie-monsters-dead-horror__mirror 1 (direct)
+2026-12-14T12:32:43Z   [liteapks] secret-tower-500f-idle-rpg  attempt 1
+2026-12-14T12:32:44Z     fetching mirror 1 (direct)
+2026-12-14T12:32:45Z     uploaded -> sacreblue/apk/an1/2026-12/7213-8888star-apk__888starz_258.2.0-an1.com.apk
+2026-12-14T12:32:45Z   [an1] 7684-dynoracer-racing-car-tuning-mod  attempt 1
+2026-12-14T12:32:45Z     uploaded -> sacreblue/apk/an1/2026-12/7533-coldbet-apk__coldbet_258.1.0-an1.com.apk
+2026-12-14T12:32:45Z     fetching dynoracer-racing-car-tuning-mod_1.0.14-an1.com.apk
+2026-12-14T12:32:45Z     segmented failed: RuntimeError: segment failed: HTTP 429; falling back
+2026-12-14T12:32:46Z     uploaded -> sacreblue/apk/liteapks/2026-12/maximus-2-fantasy-beat-em-up__mirror 1 (direct)
+2026-12-14T12:32:46Z   [liteapks] ultimate-offroad-simulator  attempt 1
+2026-12-14T12:32:46Z     fetching mirror 1 (direct)
+2026-12-14T12:32:46Z   [an1] 7685-dispatch-mod  attempt 1
+2026-12-14T12:32:46Z     fetching dispatch-mod-1.0.6-an1.com.apk
+2026-12-14T12:32:47Z     uploaded -> sacreblue/apk/an1/2026-12/7126-1xbet-apk-1__1xbet-260.4.0-an1.com.apk
+2026-12-14T12:32:47Z   [an1] 5778-frostborn  attempt 1
+2026-12-14T12:32:47Z     fetching frostborn_1.61.30.112414-an1.com.apk
+2026-12-14T12:32:47Z     uploaded -> sacreblue/apk/liteapks/2026-12/secret-tower-500f-idle-rpg__mirror 1 (direct)
+2026-12-14T12:32:47Z   [liteapks] dino-battle  attempt 1
+2026-12-14T12:32:48Z     fetching mirror 1 (direct)
+2026-12-14T12:33:01Z     uploaded -> sacreblue/apk/liteapks/2026-12/touchgrind-scooter__mirror 1 (direct)
+2026-12-14T12:33:01Z     uploaded -> sacreblue/apk/liteapks/2026-12/dino-battle__mirror 1 (direct)
+2026-12-14T12:33:01Z   [liteapks] survival-wars  attempt 1
+2026-12-14T12:33:02Z     fetching mirror 1 (direct)
+2026-12-14T12:33:02Z   [liteapks] duskfall-turn-based-rpg  attempt 1
+2026-12-14T12:33:03Z     fetching mirror 1 (direct)
+2026-12-14T12:33:05Z     uploaded -> sacreblue/apk/an1/2026-12/7684-dynoracer-racing-car-tuning-mod__dynoracer-racing-car-tuning-mod_1.0.14-an1.com.apk
+2026-12-14T12:33:06Z   [an1] 7490-my-tiny-tower-mod  attempt 1
+2026-12-14T12:33:06Z     uploaded -> sacreblue/apk/apkvision/2026-12/firefox-os-launcher-15178__v145.0.1-apk
+2026-12-14T12:33:07Z     fetching my-tiny-tower-mod_0.9.4-an1.com.apk
+2026-12-14T12:33:07Z     uploaded -> sacreblue/apk/liteapks/2026-12/ultimate-offroad-simulator__mirror 1 (direct)
+2026-12-14T12:33:07Z   [liteapks] the-weapon-king-legend-sword  attempt 1
+2026-12-14T12:33:08Z     fetching mirror 1 (direct)
+2026-12-14T12:33:08Z     uploaded -> sacreblue/apk/liteapks/2026-12/survival-wars__mirror 1 (direct)
+2026-12-14T12:33:09Z   [liteapks] honor-of-kings  attempt 1
+2026-12-14T12:33:09Z     uploaded -> sacreblue/apk/an1/2026-12/5778-frostborn__frostborn_1.61.30.112414-an1.com.apk
+2026-12-14T12:33:09Z     uploaded -> sacreblue/apk/liteapks/2026-12/duskfall-turn-based-rpg__mirror 1 (direct)
+2026-12-14T12:33:09Z     fetching mirror 1 (direct)
+2026-12-14T12:33:09Z   [an1] 7546-rope-frog-ninja-hero-car-vegas-mod  attempt 1
+2026-12-14T12:33:10Z     fetching rope-frog-ninja-hero-car-vegas-mod_3.3.5-an1.com.apk
+2026-12-14T12:33:10Z   [liteapks] serenity-rising-idle-rpg  attempt 1
+2026-12-14T12:33:11Z     fetching mirror 1 (direct)
+2026-12-14T12:33:11Z     uploaded -> sacreblue/apk/liteapks/2026-12/honor-of-kings__mirror 1 (direct)
+2026-12-14T12:33:11Z   [liteapks] melbet  attempt 1
+2026-12-14T12:33:11Z     uploaded -> sacreblue/apk/liteapks/2026-12/the-weapon-king-legend-sword__mirror 1 (direct)
+2026-12-14T12:33:12Z   [liteapks] ghostsoul-idle-rpg  attempt 1
+2026-12-14T12:33:12Z     fetching mirror 1 (direct)
+2026-12-14T12:33:12Z     fetching mirror 1 (direct)
+2026-12-14T12:33:13Z     uploaded -> sacreblue/apk/an1/2026-12/7685-dispatch-mod__dispatch-mod-1.0.6-an1.com.apk
+2026-12-14T12:33:13Z   [an1] 7583-conquer-countries-mod  attempt 1
+2026-12-14T12:33:13Z     fetching conquer-countries-mod_9.71-an1.com.apk
+2026-12-14T12:33:16Z     uploaded -> sacreblue/apk/an1/2026-12/7490-my-tiny-tower-mod__my-tiny-tower-mod_0.9.4-an1.com.apk
+2026-12-14T12:33:16Z   [an1] 7463-i-the-one-fun-fighting-game-mod  attempt 1
+2026-12-14T12:33:16Z     fetching i-the-one-mod-3.83.05-an1.com.apk
+2026-12-14T12:33:25Z     uploaded -> sacreblue/apk/liteapks/2026-12/melbet__mirror 1 (direct)
+2026-12-14T12:33:25Z   [liteapks] bitlife-3  attempt 1
+2026-12-14T12:33:26Z     fetching mirror 1 (direct)
+2026-12-14T12:33:26Z     uploaded -> sacreblue/apk/liteapks/2026-12/ghostsoul-idle-rpg__mirror 1 (direct)
+2026-12-14T12:33:26Z     uploaded -> sacreblue/apk/liteapks/2026-12/serenity-rising-idle-rpg__mirror 1 (direct)
+2026-12-14T12:33:27Z   [liteapks] dream-league-soccer-2023  attempt 1
+2026-12-14T12:33:28Z     fetching mirror 1 (direct)
+2026-12-14T12:33:28Z   [liteapks] subway-surfers  attempt 1
+2026-12-14T12:33:28Z     fetching mirror 1 (direct)
+2026-12-14T12:33:29Z     uploaded -> sacreblue/apk/an1/2026-12/7583-conquer-countries-mod__conquer-countries-mod_9.71-an1.com.apk
+2026-12-14T12:33:29Z     uploaded -> sacreblue/apk/an1/2026-12/7463-i-the-one-fun-fighting-game-mod__i-the-one-mod-3.83.05-an1.com.apk
+2026-12-14T12:33:29Z   [an1] 7549-stateio-conquer-the-world-mod  attempt 1
+2026-12-14T12:33:30Z     fetching stateio-conquer-the-world-mod_4.6.1-an1.com.apk
+2026-12-14T12:33:30Z   [an1] 5790-tomb-of-the-mask-mod  attempt 1
+2026-12-14T12:33:31Z     fetching tomb-of-the-mask-mod_1.27.0-an1.com.apk
+2026-12-14T12:33:34Z     uploaded -> sacreblue/apk/liteapks/2026-12/bitlife-3__mirror 1 (direct)
+2026-12-14T12:33:35Z   [liteapks] shadow-fight-2  attempt 1
+2026-12-14T12:33:35Z     fetching mirror 1 (direct)
+2026-12-14T12:33:38Z     uploaded -> sacreblue/apk/liteapks/2026-12/subway-surfers__mirror 1 (direct)
+2026-12-14T12:33:38Z   [liteapks] car-parking-multiplayer  attempt 1
+2026-12-14T12:33:39Z     fetching mirror 1 (direct)
+2026-12-14T12:33:39Z     uploaded -> sacreblue/apk/an1/2026-12/7549-stateio-conquer-the-world-mod__stateio-conquer-the-world-mod_4.6.1-an1.com.apk
+2026-12-14T12:33:40Z   [an1] 7493-war-drone-3d-shooting-games  attempt 1
+2026-12-14T12:33:40Z     fetching war-drone-3d_500261-an1.com.apk
+2026-12-14T12:33:41Z     uploaded -> sacreblue/apk/liteapks/2026-12/shadow-fight-2__mirror 1 (direct)
+2026-12-14T12:33:41Z     uploaded -> sacreblue/apk/an1/2026-12/5790-tomb-of-the-mask-mod__tomb-of-the-mask-mod_1.27.0-an1.com.apk
+2026-12-14T12:33:41Z   [liteapks] stake  attempt 1
+2026-12-14T12:33:41Z     uploaded -> sacreblue/apk/liteapks/2026-12/dream-league-soccer-2023__mirror 1 (direct)
+2026-12-14T12:33:41Z   [an1] 7307-my-cruise-mod  attempt 1
+2026-12-14T12:33:42Z     fetching my-cruise-mod_1.11.4-an1.com.apk
+2026-12-14T12:33:42Z     fetching mirror 1 (direct)
+2026-12-14T12:33:42Z   [liteapks] 8-ball-pool  attempt 1
+2026-12-14T12:33:43Z     fetching mirror 1 (direct)
+2026-12-14T12:33:43Z     uploaded -> sacreblue/apk/an1/2026-12/7546-rope-frog-ninja-hero-car-vegas-mod__rope-frog-ninja-hero-car-vegas-mod_3.3.5-an1.com.apk
+2026-12-14T12:33:44Z     uploaded -> sacreblue/apk/liteapks/2026-12/stake__mirror 1 (direct)
+2026-12-14T12:33:44Z   [liteapks] fifa-mobile  attempt 1
+2026-12-14T12:33:44Z   [an1] 7452-stone-grass-mod  attempt 1
+2026-12-14T12:33:44Z     fetching mirror 1 (direct)
+2026-12-14T12:33:44Z     fetching stone-grass-mod_1.71.10-an1.com.apk
+2026-12-14T12:33:47Z     uploaded -> sacreblue/apk/liteapks/2026-12/8-ball-pool__mirror 1 (direct)
+2026-12-14T12:33:47Z   [liteapks] stumble-guys  attempt 1
+2026-12-14T12:33:47Z     fetching mirror 1 (direct)
+2026-12-14T12:33:50Z     uploaded -> sacreblue/apk/an1/2026-12/7493-war-drone-3d-shooting-games__war-drone-3d_500261-an1.com.apk
+2026-12-14T12:33:50Z   [an1] 559-head-soccer-mod  attempt 1
+2026-12-14T12:33:51Z     fetching head-soccer-mod_8.0.1-an1.com.apk
+2026-12-14T12:33:51Z     uploaded -> sacreblue/apk/liteapks/2026-12/fifa-mobile__mirror 1 (direct)
+2026-12-14T12:33:51Z   [liteapks] roblox  attempt 1
+2026-12-14T12:33:52Z     fetching mirror 1 (direct)
+2026-12-14T12:33:54Z     uploaded -> sacreblue/apk/an1/2026-12/7307-my-cruise-mod__my-cruise-mod_1.11.4-an1.com.apk
+2026-12-14T12:33:54Z   [an1] 7605-truck-simulator-world-mod  attempt 1
+2026-12-14T12:33:54Z     fetching truck-simulator-world-mod_2.0.14-an1.com.apk
+2026-12-14T12:33:55Z     uploaded -> sacreblue/apk/an1/2026-12/7452-stone-grass-mod__stone-grass-mod_1.71.10-an1.com.apk
+2026-12-14T12:33:55Z   [an1] 4683-subway-surfers-mod-apk-8  attempt 1
+2026-12-14T12:33:55Z     fetching subway-surfers-mod_3.73.0-an1.com.apk
+2026-12-14T12:33:57Z     uploaded -> sacreblue/apk/liteapks/2026-12/roblox__mirror 1 (direct)
+2026-12-14T12:33:58Z   [liteapks] game-mode  attempt 1
+2026-12-14T12:33:59Z     fetching mirror 1 (direct)
+2026-12-14T12:34:01Z     uploaded -> sacreblue/apk/liteapks/2026-12/stumble-guys__mirror 1 (direct)
+2026-12-14T12:34:01Z   [liteapks] usb-camera-pro  attempt 1
+2026-12-14T12:34:02Z     uploaded -> sacreblue/apk/liteapks/2026-12/game-mode__mirror 1 (direct)
+2026-12-14T12:34:02Z   [liteapks] airmusic  attempt 1
+2026-12-14T12:34:03Z     fetching mirror 1 (direct)
+2026-12-14T12:34:03Z     fetching mirror 1 (direct)
+2026-12-14T12:34:05Z     uploaded -> sacreblue/apk/liteapks/2026-12/airmusic__mirror 1 (direct)
+2026-12-14T12:34:05Z   [liteapks] binaural-beats-brainwaves  attempt 1
+2026-12-14T12:34:06Z     fetching mirror 1 (direct)
+2026-12-14T12:34:06Z     uploaded -> sacreblue/apk/an1/2026-12/559-head-soccer-mod__head-soccer-mod_8.0.1-an1.com.apk
+2026-12-14T12:34:06Z     uploaded -> sacreblue/apk/liteapks/2026-12/usb-camera-pro__mirror 1 (direct)
+2026-12-14T12:34:06Z   [an1] 982-angry-birds-mod  attempt 1
+2026-12-14T12:34:07Z   [liteapks] vera-outline-icon-pack  attempt 1
+2026-12-14T12:34:07Z     fetching angry-birds-mod_8.0.3-android-1.com.apk
+2026-12-14T12:34:08Z     fetching mirror 1 (direct)
+2026-12-14T12:34:09Z     uploaded -> sacreblue/apk/liteapks/2026-12/binaural-beats-brainwaves__mirror 1 (direct)
+2026-12-14T12:34:09Z   [liteapks] vera-icon-pack  attempt 1
+2026-12-14T12:34:10Z     fetching mirror 1 (direct)
+2026-12-14T12:34:11Z     uploaded -> sacreblue/apk/an1/2026-12/7605-truck-simulator-world-mod__truck-simulator-world-mod_2.0.14-an1.com.apk
+2026-12-14T12:34:11Z   [an1] 182-plants-vs-zombies-2-pvz-mod  attempt 1
+2026-12-14T12:34:11Z     uploaded -> sacreblue/apk/liteapks/2026-12/vera-outline-icon-pack__mirror 1 (direct)
+2026-12-14T12:34:12Z   [liteapks] vera-material-you-icon-pack  attempt 1
+2026-12-14T12:34:12Z     uploaded -> sacreblue/apk/an1/2026-12/4683-subway-surfers-mod-apk-8__subway-surfers-mod_3.73.0-an1.com.apk
+2026-12-14T12:34:12Z     fetching plants-vs-zombies_2-mod-menu-13.6.3-an1.com.apk
+2026-12-14T12:34:12Z   [an1] 2563-rayman-adventures  attempt 1
+2026-12-14T12:34:12Z     fetching rayman-adventures-mod_3.9.95_an1.com.apk
+2026-12-14T12:34:13Z     fetching mirror 1 (direct)
+2026-12-14T12:34:13Z     uploaded -> sacreblue/apk/liteapks/2026-12/vera-icon-pack__mirror 1 (direct)
+2026-12-14T12:34:14Z   [liteapks] vera-outline-black-icon-pack  attempt 1
+2026-12-14T12:34:14Z     fetching mirror 1 (direct)
+2026-12-14T12:34:16Z     uploaded -> sacreblue/apk/liteapks/2026-12/vera-material-you-icon-pack__mirror 1 (direct)
+2026-12-14T12:34:16Z   [liteapks] vera-outline-white-icon-pack  attempt 1
+2026-12-14T12:34:17Z     fetching mirror 1 (direct)
+2026-12-14T12:34:18Z     uploaded -> sacreblue/apk/liteapks/2026-12/vera-outline-black-icon-pack__mirror 1 (direct)
+2026-12-14T12:34:18Z   [liteapks] windy-app  attempt 1
+2026-12-14T12:34:19Z     fetching mirror 1 (direct)
+2026-12-14T12:34:19Z     uploaded -> sacreblue/apk/liteapks/2026-12/vera-outline-white-icon-pack__mirror 1 (direct)
+2026-12-14T12:34:20Z   [liteapks] music-folder-player-full  attempt 1
+2026-12-14T12:34:21Z     fetching mirror 1 (direct)
+2026-12-14T12:34:21Z     uploaded -> sacreblue/apk/an1/2026-12/982-angry-birds-mod__angry-birds-mod_8.0.3-android-1.com.apk
+2026-12-14T12:34:22Z     uploaded -> sacreblue/apk/liteapks/2026-12/car-parking-multiplayer__mirror 1 (direct)
+2026-12-14T12:34:22Z     uploaded -> sacreblue/apk/liteapks/2026-12/music-folder-player-full__mirror 1 (direct)
+2026-12-14T12:34:22Z   [liteapks] scanner-radio-police-scanner  attempt 1
+2026-12-14T12:34:23Z     fetching mirror 1 (direct)
+2026-12-14T12:34:23Z     uploaded -> sacreblue/apk/an1/2026-12/2563-rayman-adventures__rayman-adventures-mod_3.9.95_an1.com.apk
+2026-12-14T12:34:23Z     uploaded -> sacreblue/apk/liteapks/2026-12/windy-app__mirror 1 (direct)
+2026-12-14T12:34:23Z   [liteapks] english-grammar-tests  attempt 1
+2026-12-14T12:34:24Z     fetching mirror 1 (direct)
+2026-12-14T12:34:24Z     uploaded -> sacreblue/apk/liteapks/2026-12/scanner-radio-police-scanner__mirror 1 (direct)
+2026-12-14T12:34:24Z   [liteapks] photometer-pro  attempt 1
+2026-12-14T12:34:25Z     fetching mirror 1 (direct)
+2026-12-14T12:34:25Z   [liteapks] yaps  attempt 1
+2026-12-14T12:34:25Z     uploaded -> sacreblue/apk/liteapks/2026-12/english-grammar-tests__mirror 1 (direct)
+2026-12-14T12:34:26Z     fetching mirror 1 (direct)
+2026-12-14T12:34:26Z   [liteapks] remote-for-fire-tv-firestick-2  attempt 1
+2026-12-14T12:34:26Z     fetching mirror 1 (direct)
+2026-12-14T12:34:27Z     uploaded -> sacreblue/apk/liteapks/2026-12/photometer-pro__mirror 1 (direct)
+2026-12-14T12:34:27Z     uploaded -> sacreblue/apk/liteapks/2026-12/yaps__mirror 1 (direct)
+2026-12-14T12:34:27Z   [liteapks] vlc-mobile-remote  attempt 1
+2026-12-14T12:34:27Z     uploaded -> sacreblue/apk/an1/2026-12/182-plants-vs-zombies-2-pvz-mod__plants-vs-zombies_2-mod-menu-13.6.3-an1.com.apk
+2026-12-14T12:34:28Z     fetching mirror 1 (direct)
+2026-12-14T12:34:28Z   [liteapks] pixelme  attempt 1
+2026-12-14T12:34:28Z     uploaded -> sacreblue/apk/liteapks/2026-12/remote-for-fire-tv-firestick-2__mirror 1 (direct)
+2026-12-14T12:34:29Z     fetching mirror 1 (direct)
+2026-12-14T12:34:29Z   [liteapks] picsart-studio  attempt 1
+2026-12-14T12:34:29Z     fetching mirror 1 (direct)
+2026-12-14T12:34:30Z     uploaded -> sacreblue/apk/liteapks/2026-12/vlc-mobile-remote__mirror 1 (direct)
+2026-12-14T12:34:30Z   [liteapks] spotify-x  attempt 1
+2026-12-14T12:34:30Z     uploaded -> sacreblue/apk/liteapks/2026-12/pixelme__mirror 1 (direct)
+2026-12-14T12:34:31Z   [liteapks] app  attempt 1
+2026-12-14T12:34:31Z     fetching mirror 1 (direct)
+2026-12-14T12:34:31Z     uploaded -> sacreblue/apk/liteapks/2026-12/picsart-studio__mirror 1 (direct)
+2026-12-14T12:34:32Z   [liteapks] fl-studio-mobile-2  attempt 1
+2026-12-14T12:34:32Z     fetching mirror 1 (direct)
+2026-12-14T12:34:32Z     fetching mirror 1 (direct)
+2026-12-14T12:34:33Z     uploaded -> sacreblue/apk/liteapks/2026-12/app__mirror 1 (direct)
+2026-12-14T12:34:33Z   [liteapks] truecaller-app  attempt 1
+2026-12-14T12:34:33Z     resolve failed: FetchError: https://liteapks.com/truecaller-app.html -> HTTP 404
+2026-12-14T12:34:34Z   [liteapks] youtube-revanced-2  attempt 1
+2026-12-14T12:34:35Z     fetching 7KPGihmUbiT7
+2026-12-14T12:34:36Z     fetching 3W7rW3NlBxfS
+2026-12-14T12:34:36Z     fetching mirror 1 (direct)
+2026-12-14T12:34:36Z     file failed: RuntimeError: HTTP 404 b''
+2026-12-14T12:34:36Z     fetching 5C4zlstzEh3K
+2026-12-14T12:34:36Z     uploaded -> sacreblue/apk/liteapks/2026-12/spotify-x__mirror 1 (direct)
+2026-12-14T12:34:36Z   [liteapks] capcut-video-editor  attempt 1
+2026-12-14T12:34:37Z     resolve failed: FetchError: https://liteapks.com/capcut-video-editor.html -> HTTP 404
+2026-12-14T12:34:37Z     uploaded -> sacreblue/apk/liteapks/2026-12/fl-studio-mobile-2__mirror 1 (direct)
+2026-12-14T12:34:37Z   [liteapks] spotify-2  attempt 1
+2026-12-14T12:34:38Z     uploaded -> sacreblue/apk/liteapks/2026-12/youtube-revanced-2__mirror 1 (direct)
+2026-12-14T12:34:38Z   [liteapks] alight-motion  attempt 1
+2026-12-14T12:34:39Z     fetching mirror 1 (direct)
+2026-12-14T12:34:39Z     fetching mirror 1 (direct)
+2026-12-14T12:34:39Z   [liteapks] tiktok-2  attempt 1
+2026-12-14T12:34:42Z     duplicate of file 137; not uploading
+2026-12-14T12:34:42Z     uploaded -> sacreblue/apk/liteapks/2026-12/alight-motion__mirror 1 (direct)
+2026-12-14T12:34:44Z     fetching mirror 1 (direct)
+2026-12-14T12:34:48Z     uploaded -> sacreblue/apk/liteapks/2026-12/tiktok-2__mirror 1 (direct)
+2026-12-14T12:35:08Z     duplicate of file 41; not uploading
+2026-12-14T12:35:08Z   [rockmods] sonic-dash-mod-apk  attempt 2
+2026-12-14T12:35:12Z     uploaded -> sacreblue/apk/rockmods/2026-12/stick-war-saga-mod-apk__3W7rW3NlBxfS
+2026-12-14T12:35:12Z     fetching 4DGB1Ox4kb5E
+2026-12-14T12:35:46Z     duplicate of file 44; not uploading
+2026-12-14T12:35:46Z   [rockmods] bowmasters-mod-apk  attempt 2
+2026-12-14T12:37:16Z     fetching i4SPMxC_7heu
+2026-12-14T12:37:54Z     uploaded -> sacreblue/apk/rockmods/2026-12/sonic-dash-mod-apk__i4SPMxC_7heu
+2026-12-14T12:37:54Z   [rockmods] melon-sandbox-mod-apk  attempt 2
+2026-12-14T12:37:54Z     fetching UsN2ydin2uoa
+2026-12-14T12:38:34Z     uploaded -> sacreblue/apk/rockmods/2026-12/bowmasters-mod-apk__UsN2ydin2uoa
+2026-12-14T12:38:34Z   [rockmods] spider-fighter-3-mod-apk  attempt 2
+2026-12-14T12:40:01Z     fetching EbQI_QoeLdPj
+2026-12-14T12:40:41Z     fetching CZ1C3lXoDRbm
+2026-12-14T12:40:50Z     uploaded -> sacreblue/apk/rockmods/2026-12/melon-sandbox-mod-apk__EbQI_QoeLdPj
+2026-12-14T12:40:50Z   [rockmods] drag-bike-201m-sunmori-mod-apk  attempt 2
+2026-12-14T12:41:33Z     uploaded -> sacreblue/apk/rockmods/2026-12/spider-fighter-3-mod-apk__CZ1C3lXoDRbm
+2026-12-14T12:41:33Z   [rockmods] ninja-arashi-3-mod-apk  attempt 1
+2026-12-14T12:42:57Z     fetching mxShi-LSBgHc
+2026-12-14T12:43:34Z     uploaded -> sacreblue/apk/rockmods/2026-12/drag-bike-201m-sunmori-mod-apk__mxShi-LSBgHc
+2026-12-14T12:43:35Z   [rockmods] toca-life-world-mod-apk  attempt 1
+2026-12-14T12:43:40Z     fetching 8-0c1Ck7P2yB
+2026-12-14T12:44:36Z     uploaded -> sacreblue/apk/rockmods/2026-12/ninja-arashi-3-mod-apk__8-0c1Ck7P2yB
+2026-12-14T12:44:36Z   [rockmods] real-steel-world-robot-boxing-mod-apk  attempt 1
+2026-12-14T12:45:42Z     fetching Gllks9OsN9rL
+2026-12-14T12:46:42Z     fetching 2mVYwDmIrReB
+2026-12-14T12:47:53Z     uploaded -> sacreblue/apk/rockmods/2026-12/toca-life-world-mod-apk__Gllks9OsN9rL
+2026-12-14T12:47:53Z   [rockmods] monopoly-mod-apk  attempt 1
+2026-12-14T12:48:52Z     uploaded -> sacreblue/apk/rockmods/2026-12/real-steel-world-robot-boxing-mod-apk__2mVYwDmIrReB
+2026-12-14T12:48:52Z   [rockmods] house-flipper-mod-apk  attempt 1
+2026-12-14T12:50:00Z     fetching OhPK7NexIbys
+2026-12-14T12:50:58Z     fetching lYleENf6gSBJ
+2026-12-14T12:51:07Z     uploaded -> sacreblue/apk/rockmods/2026-12/monopoly-mod-apk__OhPK7NexIbys
+2026-12-14T12:51:07Z   [rockmods] elite-auto-brazil-mod-apk  attempt 2
+2026-12-14T12:52:12Z     uploaded -> sacreblue/apk/rockmods/2026-12/house-flipper-mod-apk__lYleENf6gSBJ
+2026-12-14T12:52:12Z   [rockmods] head-soccer-mod-apk  attempt 1
+2026-12-14T12:53:15Z     fetching ___G68TaLq7t
+2026-12-14T12:54:20Z     fetching IT7gGTsR-_01
+2026-12-14T12:54:25Z     uploaded -> sacreblue/apk/rockmods/2026-12/elite-auto-brazil-mod-apk_____G68TaLq7t
+2026-12-14T12:54:25Z   [rockmods] no-limit-drag-racing-2-mod-apk  attempt 1
+2026-12-14T12:55:37Z     uploaded -> sacreblue/apk/rockmods/2026-12/head-soccer-mod-apk__IT7gGTsR-_01
+2026-12-14T12:55:37Z   [rockmods] avatar-world-mod-apk  attempt 1
+2026-12-14T12:56:32Z     fetching 7v8u-spSCOUp
+2026-12-14T12:57:44Z     fetching FXGjEQVuJ1Cl
+2026-12-14T12:59:10Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T12:59:10Z   [rockmods] true-liquid-launcher-mod-apk  attempt 1
+2026-12-14T13:01:18Z     fetching Download
+2026-12-14T13:01:34Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:01:34Z   [rockmods] s-vpn-mod-apk  attempt 1
+2026-12-14T13:01:44Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:01:44Z   [rockmods] total-launcher-mod-apk  attempt 1
+2026-12-14T13:03:42Z     fetching Download
+2026-12-14T13:03:52Z     fetching Download Mod2
+2026-12-14T13:04:02Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:04:02Z   [rockmods] battery-guru-mod-apk  attempt 1
+2026-12-14T13:04:03Z     resolve failed: FetchError: https://www.rockmods.net/download/battery-guru-mod-apk?version=2.5.1.3 -> HTTP 404
+2026-12-14T13:04:03Z   [rockmods] moon-plus-reader-pro-mod-apk  attempt 1
+2026-12-14T13:04:04Z     resolve failed: FetchError: https://www.rockmods.net/download/moon-plus-reader-pro-mod-apk?version=10.9 -> HTTP 404
+2026-12-14T13:04:04Z   [rockmods] network-guru-mod-apk  attempt 1
+2026-12-14T13:04:05Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:04:05Z   [rockmods] gboard-mod-apk  attempt 1
+2026-12-14T13:04:07Z     resolve failed: FetchError: https://www.rockmods.net/download/gboard-mod-apk?version=18.8.3 -> HTTP 404
+2026-12-14T13:04:07Z   [rockmods] meme-generator-mod-apk  attempt 1
+2026-12-14T13:06:13Z     fetching Download
+2026-12-14T13:06:15Z     fetching Download
+2026-12-14T13:06:26Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:06:26Z   [rockmods] background-video-recorder-mod-apk  attempt 1
+2026-12-14T13:06:37Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:06:37Z   [rockmods] vn-video-editor-mod-apk  attempt 1
+2026-12-14T13:08:33Z     fetching Download
+2026-12-14T13:08:45Z     fetching Download
+2026-12-14T13:08:51Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:08:51Z   [rockmods] moovit-mod-apk  attempt 1
+2026-12-14T13:10:00Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:10:00Z   [rockmods] brams-keyboard-mod-apk  attempt 1
+2026-12-14T13:10:59Z     fetching Download
+2026-12-14T13:11:16Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:11:16Z   [rockmods] microg  attempt 1
+2026-12-14T13:11:19Z     resolve failed: FetchError: stage 0: no meta token on https://github.com/MorpheApp/MicroG-RE/releases/download/7.5.0/microg-7.5.0-icon-armeabi-v7a.apk (HTTP 200)
+2026-12-14T13:11:19Z   [rockmods] medisafe-mod-apk  attempt 1
+2026-12-14T13:12:09Z     fetching Download
+2026-12-14T13:12:34Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:12:34Z   [rockmods] nine-email-mod-apk  attempt 1
+2026-12-14T13:13:28Z     fetching Download Mod2
+2026-12-14T13:14:06Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:14:06Z   [rockmods] password-safe-mod-apk  attempt 1
+2026-12-14T13:14:42Z     fetching Download
+2026-12-14T13:15:03Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:15:03Z   [rockmods] telegram-mod-apk  attempt 1
+2026-12-14T13:16:14Z     fetching Download
+2026-12-14T13:16:34Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:16:34Z   [rockmods] telegram-web-version-premium-apk  attempt 1
+2026-12-14T13:17:10Z     fetching iy9FVUhwc_MY
+2026-12-14T13:17:34Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:18:42Z     fetching 97krAHTK-W4U
+2026-12-14T13:19:06Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
+2026-12-14T13:19:06Z done: {"discovered": 0, "resolved": 129, "downloaded": 109, "uploaded": 106, "failed": 29, "bytes": 29838664674}
