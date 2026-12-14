@@ -678,3 +678,6 @@
 2026-12-14T15:35:54Z   discovered 5play: 891 seen, 867 new
 2026-12-14T15:35:54Z run 18: 0 app(s) from 5play (limit 0, cap 1.0 GiB, delay 1.0s, concurrency 1, conns 4)
 2026-12-14T15:35:54Z done: {"discovered": 867, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T15:36:44Z   discovered androeed: 500 seen, 250 new
+2026-12-14T15:36:44Z run 19: 0 app(s) from androeed (limit 0, cap 1.0 GiB, delay 1.0s, concurrency 1, conns 4)
+2026-12-14T15:36:44Z done: {"discovered": 250, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
