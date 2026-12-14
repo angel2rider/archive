@@ -124,15 +124,16 @@ def listing_androeed(pages: int) -> list[str]:
 
 
 def _androeed_filename(token_url: str) -> str:
-    raw_token = token_url.split("t=", 1)[-1].split("&", 1)[0]
+    raw_token = unquote(token_url.split("t=", 1)[-1].split("&", 1)[0])
     try:
         raw = base64.urlsafe_b64decode(raw_token + "=" * (-len(raw_token) % 4))
-        inner = raw.split(b"|", 1)[0].decode("utf-8", "replace")
-        name = _filename(inner)
-        if name and "." in name:
-            return name
-    except Exception:
-        pass
+        m = re.search(rb"https://[^|]+\.(?:apk|apks|xapk|zip)", raw)
+        if m:
+            return _filename(m.group(0).decode("utf-8", "replace"))
+        print(f"  androeed: no filename in token ({raw[:60]!r})", flush=True)
+    except Exception as e:
+        print(f"  androeed: token decode failed: {type(e).__name__}: {e} "
+              f"(len={len(raw_token)}, head={raw_token[:24]}...)", flush=True)
     return "file.apk"
 
 
