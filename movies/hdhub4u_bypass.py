@@ -172,6 +172,10 @@ class HDHub4u:
         keep = []
         for l in links:
             u = l["url"]
+            # pixeldrain.dev/u/<ref> is NOT a file link: HubCloud renders it INSTEAD of a
+            # signed URL when the token is dead, so keeping it turns an expiry into a 404.
+            if any(k in u for k in ("pixeldrain",)) and "pixeldrain.dev/u/" in u:
+                continue
             if any(k in u for k in ("r2.cloudflarestorage.com", "r2.dev",
                                     "pixeldrain", "fuckingfast", "pixel.hubcloud",
                                     "t3dl.php", "drive.google")):
@@ -390,8 +394,10 @@ def filename_from_response(url):
 
 def pick_best(links):
     """Prefer a direct Cloudflare R2 presigned link, then FSL, then others."""
+    # pixeldrain.dev/u/ is the expired-token decoy (see extract_final_links), so it ranks
+    # last: an R2 URL is always preferable and its absence means "re-mint", not "use this".
     order = ("r2.cloudflarestorage.com", "r2.dev", "t3dl.php", "pixel.hubcloud",
-             "pixeldrain", "fuckingfast")
+             "fuckingfast", "pixeldrain")
     for needle in order:
         for l in links:
             if needle in l["url"]:

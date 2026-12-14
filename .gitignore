@@ -5,3 +5,29 @@ __pycache__/
 *.aria2
 netflix-cookies.txt
 downloads/
+
+.venv/
+.cf_state.json
+.cf_chrome_profile/
+.movies_index.json
+downloads/
+.part
+queue.db
+queue.db-wal
+queue.db-shm
+.massdl_index.json
+.aria-*.txt
+.aria.log
+.aria-session.txt
+*.seg0*
+*.part
+
+# apk archive: binaries go to the Hugging Face bucket, work dir is ephemeral
+apk/archive/work/
+apk/archive/**/*.part
+apk/archive/*.db-journal
+apk/archive/*.db-wal
+
+# local probe captures; keep only written reports
+movies/reports/*
+!movies/reports/*.md

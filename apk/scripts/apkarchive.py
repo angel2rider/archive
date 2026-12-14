@@ -1,0 +1,819 @@
+#!/usr/bin/env python3
+"""apkarchive.py - slow, resumable APK archiver built for GitHub Actions.
+
+Binaries never live on a workstation. Every run:
+
+    discover  ->  resolve  ->  download  ->  verify  ->  bucket upload  ->  state commit
+    listings      direct URL   to workdir     PK magic     HF bucket         apk/archive/state.db
+
+Storage model
+-------------
+  binaries   Hugging Face bucket (default sacreblue/apk), object key
+             "<source>/<YYYY-MM>/<slug>__<label>". Public URL:
+             https://huggingface.co/buckets/<bucket>/resolve/<key>
+             Uploads go through HfApi.batch_bucket_files and are size-verified
+             by reading the metadata back.
+  state      apk/archive/state.db, committed back to the repo by the workflow.
+             Rows survive runs, so a crash costs nothing and nothing is
+             re-downloaded twice.
+  workdir    apk/archive/work/, deleted after every upload. A runner is ephemeral,
+             so resume is within-run (HTTP Range) only.
+
+Politeness
+----------
+The whole point is to crawl slowly and not get the sources angry:
+
+  * one item at a time (no thread pool)
+  * --delay seconds of sleep between items (default 20)
+  * --limit items per run (default 6) and --max-gb bytes per run (default 6)
+  * discovery is page-bounded (--discover-pages, default 2)
+  * a disk guard stops the run below 2 GiB free
+
+Sources
+-------
+  an1        an1dl.resolve()        direct files.an1.* URL, ~2 pages
+  rockmods   rockmodsdl zinc flow   3 x 10 s counters per variant, so
+                                    --max-variants 1 is the sane CI default
+  apkvision  apkdl ApkVision        static anchor behind a cosmetic timer
+  liteapks   apkdl LiteApks         data-link + btoa(btoa(now+3h)) token
+  modyolo    apkdl Modyolo          needs a cf_clearance bound to the runner's
+                                    IP. Off by default; --allow-modyolo opts in
+                                    and expects MODYOLO_COOKIE.
+
+CLI
+---
+    python3 apk/scripts/apkarchive.py status
+    python3 apk/scripts/apkarchive.py discover --sources an1,apkvision --discover-pages 2
+    python3 apk/scripts/apkarchive.py run --limit 3 --max-gb 2 --no-upload   # local smoke
+    python3 apk/scripts/apkarchive.py run --sources an1,rockmods,apkvision,liteapks
+    python3 apk/scripts/apkarchive.py run --source-schedule             # CI rotation
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote, unquote, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+try:
+    from curl_cffi import requests as cffi
+except ImportError:
+    print("error: needs curl_cffi (pip install 'curl_cffi>=0.7')", file=sys.stderr)
+    raise SystemExit(1)
+
+STATE = ROOT / "archive" / "state.db"
+WORK = ROOT / "archive" / "work"
+LOG = ROOT / "archive" / "runs.log"
+HF_BUCKET = os.environ.get("HF_BUCKET", "sacreblue/apk")
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+ALL_SOURCES = ["an1", "rockmods", "apkvision", "liteapks", "modyolo"]
+MIN_FREE = 2 * 1024**3
+APK_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS apps (
+    id           INTEGER PRIMARY KEY,
+    source       TEXT NOT NULL,
+    slug         TEXT NOT NULL,
+    url          TEXT NOT NULL,
+    name         TEXT,
+    version      TEXT,
+    status       TEXT NOT NULL DEFAULT 'new',
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    last_error   TEXT,
+    discovered_at INTEGER,
+    updated_at   INTEGER,
+    UNIQUE(source, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_apps_todo ON apps(status, source, id);
+CREATE TABLE IF NOT EXISTS files (
+    id           INTEGER PRIMARY KEY,
+    app_id       INTEGER NOT NULL REFERENCES apps(id),
+    label        TEXT NOT NULL,
+    url          TEXT,
+    referer      TEXT,
+    path         TEXT,
+    bytes        INTEGER,
+    sha256       TEXT,
+    status       TEXT NOT NULL DEFAULT 'pending',
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    last_error   TEXT,
+    asset_tag    TEXT,
+    asset_name   TEXT,
+    created_at   INTEGER,
+    updated_at   INTEGER,
+    UNIQUE(app_id, label)
+);
+CREATE INDEX IF NOT EXISTS idx_files_status ON files(status);
+CREATE INDEX IF NOT EXISTS idx_files_sha ON files(sha256);
+CREATE TABLE IF NOT EXISTS runs (
+    id          INTEGER PRIMARY KEY,
+    started_at  INTEGER,
+    finished_at INTEGER,
+    sources     TEXT,
+    discovered  INTEGER DEFAULT 0,
+    resolved    INTEGER DEFAULT 0,
+    downloaded  INTEGER DEFAULT 0,
+    uploaded    INTEGER DEFAULT 0,
+    failed      INTEGER DEFAULT 0,
+    bytes       INTEGER DEFAULT 0,
+    note        TEXT
+);
+"""
+
+
+def db():
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(STATE, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.executescript(SCHEMA)
+    cols = {r[1] for r in c.execute("PRAGMA table_info(files)")}
+    if "referer" not in cols:
+        c.execute("ALTER TABLE files ADD COLUMN referer TEXT")
+    return c
+
+
+def now() -> int:
+    return int(time.time())
+
+
+def log(msg: str):
+    line = f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} {msg}"
+    print(line, flush=True)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def human(n) -> str:
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+def safe_name(s: str, limit: int = 180) -> str:
+    s = unquote(s)
+    s = re.sub(r'[\\/:*?"<>|]+', "_", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:limit] or "file"
+
+
+def normalize_slug(url: str) -> str:
+    p = urlparse(url)
+    parts = [x for x in p.path.split("/") if x]
+    tail = parts[-1] if parts else re.sub(r"\W+", "-", url)[-40:]
+    return tail.replace(".html", "") or "unknown"
+
+
+# --------------------------------------------------------------------------
+# discovery
+# --------------------------------------------------------------------------
+def discover_an1(pages: int) -> list[dict]:
+    import an1dl
+    out = []
+    for cat in ("games", "programmy"):
+        try:
+            for u in an1dl.listing(cat, range(1, pages + 1)):
+                out.append({"source": "an1", "url": u, "slug": normalize_slug(u)})
+        except Exception as e:
+            log(f"  discover an1/{cat}: {type(e).__name__}: {e}")
+    return out
+
+
+def discover_rockmods(pages: int) -> list[dict]:
+    import rockmodsdl
+    out = []
+    for kind in ("apps", "games"):
+        try:
+            for u in rockmodsdl.listing(kind, range(1, pages + 1)):
+                out.append({"source": "rockmods", "url": rockmodsdl.BASE + u,
+                            "slug": normalize_slug(u)})
+        except Exception as e:
+            log(f"  discover rockmods/{kind}: {type(e).__name__}: {e}")
+    return out
+
+
+def discover_apkvision(pages: int) -> list[dict]:
+    import apkdl
+    s = apkdl.session()
+    out, seen = [], set()
+    try:
+        idx = s.get("https://apkvision.org/sitemap_index.xml", timeout=30,
+                    headers={"User-Agent": UA}).text
+        maps = [u for u in re.findall(r"<loc>([^<]+)</loc>", idx) if "post-sitemap" in u]
+        for sm in maps[:pages]:
+            xml = s.get(sm, timeout=30, headers={"User-Agent": UA}).text
+            for u in re.findall(r"<loc>([^<]+)</loc>", xml):
+                if "/app/" in u and u not in seen:
+                    seen.add(u)
+                    out.append({"source": "apkvision", "url": u, "slug": normalize_slug(u)})
+            time.sleep(0.5)
+    except Exception as e:
+        log(f"  discover apkvision: {type(e).__name__}: {e}")
+    return out
+
+
+def discover_liteapks(pages: int) -> list[dict]:
+    import apkdl
+    s = apkdl.session()
+    out, seen = [], set()
+    for kind in ("apps", "games"):
+        for p in range(1, pages + 1):
+            try:
+                r = s.get(f"https://liteapks.com/{kind}?page={p}", timeout=30,
+                          headers={"User-Agent": UA})
+                for m in re.finditer(r'href="(?:https://liteapks\.com)?/([a-z0-9\-]+)\.html"', r.text):
+                    slug = m.group(1)
+                    if slug in seen or slug in ("apk-downloader", "about", "contact", "dmca"):
+                        continue
+                    seen.add(slug)
+                    out.append({"source": "liteapks",
+                                "url": f"https://liteapks.com/{slug}.html", "slug": slug})
+            except Exception as e:
+                log(f"  discover liteapks/{kind} p{p}: {type(e).__name__}")
+            time.sleep(0.4)
+    return out
+
+
+def discover_modyolo(pages: int) -> list[dict]:
+    import apkdl
+    s = apkdl.session()
+    out, seen = [], set()
+    for kind in ("apps", "games"):
+        for p in range(1, pages + 1):
+            try:
+                url = f"https://www.modyolo.com/{kind}" + (f"/page/{p}" if p > 1 else "")
+                r = s.get(url, timeout=30, headers={"User-Agent": UA})
+                for slug in re.findall(r'https://(?:www\.)?modyolo\.com/([a-z0-9\-]+)\.html', r.text):
+                    if slug in seen:
+                        continue
+                    seen.add(slug)
+                    out.append({"source": "modyolo",
+                                "url": f"https://www.modyolo.com/{slug}.html", "slug": slug})
+            except Exception as e:
+                log(f"  discover modyolo/{kind} p{p}: {type(e).__name__}")
+            time.sleep(0.4)
+    return out
+
+
+DISCOVER = {
+    "an1": discover_an1,
+    "rockmods": discover_rockmods,
+    "apkvision": discover_apkvision,
+    "liteapks": discover_liteapks,
+    "modyolo": discover_modyolo,
+}
+
+
+def cmd_discover(sources: list, pages: int) -> dict:
+    total = 0
+    with db() as c:
+        for src in sources:
+            found = DISCOVER[src](pages)
+            fresh = 0
+            for item in found:
+                exists = c.execute("SELECT 1 FROM apps WHERE source=? AND slug=?",
+                                   (item["source"], item["slug"])).fetchone()
+                c.execute(
+                    "INSERT INTO apps(source,slug,url,discovered_at,updated_at) "
+                    "VALUES(?,?,?,?,?) ON CONFLICT(source,slug) DO UPDATE SET "
+                    "url=excluded.url, updated_at=excluded.updated_at",
+                    (item["source"], item["slug"], item["url"], now(), now()))
+                if not exists:
+                    fresh += 1
+            c.commit()
+            log(f"  discovered {src}: {len(found)} seen, {fresh} new")
+            total += fresh
+    return {"discovered": total}
+
+
+# --------------------------------------------------------------------------
+# resolution: source -> [{label, url, referer, filetype, size_hint}]
+# --------------------------------------------------------------------------
+def resolve_an1(url: str, max_variants: int) -> list[dict]:
+    import an1dl
+    rel = an1dl.resolve(url)
+    out = []
+    for f in rel.files[:max_variants]:
+        out.append({"label": f.get("filename") or f["url"].rsplit("/", 1)[-1],
+                    "url": f["url"], "referer": url,
+                    "filetype": (f["url"].rsplit(".", 1)[-1] if "." in f["url"] else "apk")[:6]})
+    return out
+
+
+def resolve_rockmods(url: str, max_variants: int) -> list[dict]:
+    import rockmodsdl
+    kind, slug = rockmodsdl.normalize_slug(url)
+    rel = rockmodsdl.parse_app(rockmodsdl.fetch(f"{rockmodsdl.BASE}/{kind}/{slug}"), kind, slug)
+    page_url = rel.download_url()
+    variants = rockmodsdl.parse_variants(rockmodsdl.fetch(page_url))[:max_variants]
+    out = []
+    for v in variants:
+        share = rockmodsdl.resolve_share(v.token or "")
+        rec = rockmodsdl.Zinc(verbose=False, pause=10).resolve(share)
+        out.append({"label": v.label or (v.token or "file")[:12],
+                    "url": rec["download_link"], "referer": page_url,
+                    "filetype": "apk", "size_hint": v.size})
+    return out
+
+
+def resolve_apkdl(source: str, url: str, max_variants: int) -> list[dict]:
+    import apkdl
+    site = apkdl.SITES[source]
+    if source == "modyolo":
+        ck = os.environ.get("MODYOLO_COOKIE", "").strip()
+        if ck:
+            apkdl._COOKIES = apkdl.parse_cookie_string(ck)
+            apkdl._UA_OVERRIDE = os.environ.get("MODYOLO_UA") or apkdl._UA_OVERRIDE
+    rel = site.release(url)
+    files = []
+    for v in rel.variants:
+        try:
+            files.extend(site.variant_files(v, referer=rel.url))
+        except apkdl.NeedsClearance:
+            raise
+        except apkdl.FetchError as e:
+            log(f"    variant skipped: {e}")
+    out = []
+    for f in files[:max_variants]:
+        if not f.url:
+            continue
+        out.append({"label": f.label or "file", "url": f.url,
+                    "referer": f.page or url,
+                    "filetype": f.file_type or "apk", "size_hint": f.size})
+    return out
+
+
+RESOLVERS = {"an1": resolve_an1, "rockmods": resolve_rockmods,
+             "apkvision": lambda u, n: resolve_apkdl("apkvision", u, n),
+             "liteapks": lambda u, n: resolve_apkdl("liteapks", u, n),
+             "modyolo": lambda u, n: resolve_apkdl("modyolo", u, n)}
+
+
+# --------------------------------------------------------------------------
+# download + verify
+# --------------------------------------------------------------------------
+def _session():
+    import apkdl
+    return apkdl.session()
+
+
+def download(url: str, dest: Path, referer: str | None = None,
+             timeout: int = 600) -> dict:
+    """Stream to dest, resuming a .part within the run. Returns {bytes, sha256}."""
+    import apkdl
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_suffix(dest.suffix + ".part")
+    start = part.stat().st_size if part.exists() else 0
+    headers = apkdl._headers(referer, url)
+    headers["Accept"] = "*/*"
+    if start:
+        headers["Range"] = f"bytes={start}-"
+    r = _session().get(url, headers=headers, timeout=timeout, stream=True,
+                       allow_redirects=True)
+    if r.status_code == 416 and start:            # already complete
+        r.close()
+        return {"bytes": start, "sha256": _sha256(part)}
+    if r.status_code not in (200, 206):
+        body = r.content[:120] if hasattr(r, "content") else b""
+        r.close()
+        raise RuntimeError(f"HTTP {r.status_code} {body!r}")
+    if r.status_code == 200 and start:            # server ignored Range
+        start = 0
+        part.unlink(missing_ok=True)
+    expected = None
+    cr = r.headers.get("Content-Range")
+    if cr and "/" in cr:
+        expected = int(cr.split("/")[-1])
+    elif r.headers.get("Content-Length"):
+        expected = start + int(r.headers["Content-Length"])
+
+    h = hashlib.sha256()
+    if start:
+        with part.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    total = start
+    last = 0.0
+    with part.open("ab" if start else "wb") as f:
+        for chunk in r.iter_content(1 << 20):
+            if not chunk:
+                break
+            f.write(chunk)
+            h.update(chunk)
+            total += len(chunk)
+            if time.time() - last > 5:
+                last = time.time()
+                pct = f"{total * 100 / expected:.0f}%" if expected else ""
+                print(f"\r    {human(total)}" + (f" / {human(expected)} {pct}" if expected else ""),
+                      end="", file=sys.stderr, flush=True)
+    print(file=sys.stderr)
+    r.close()
+    if expected and total != expected:
+        raise RuntimeError(f"short read: {total} of {expected}")
+    part.replace(dest)
+    return {"bytes": total, "sha256": h.hexdigest()}
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_apk(path: Path) -> str | None:
+    """Return None when the file looks like a real package, else a reason."""
+    if not path.exists():
+        return "missing"
+    size = path.stat().st_size
+    if size < 64 * 1024:
+        return f"too small ({size} B)"
+    with path.open("rb") as f:
+        head = f.read(4)
+    if head not in APK_MAGIC:
+        if head.lstrip().startswith(b"<"):
+            return "html page instead of a package"
+        return f"bad magic {head!r}"
+    return None
+
+
+# --------------------------------------------------------------------------
+# upload to a Hugging Face bucket
+# --------------------------------------------------------------------------
+def asset_prefix(source: str, when: int | None = None) -> str:
+    """Object key prefix inside the bucket: <source>/<YYYY-MM>."""
+    d = datetime.fromtimestamp(when or now(), tz=timezone.utc)
+    return f"{source}/{d:%Y-%m}"
+
+
+def bucket_upload(path: Path, remote_path: str) -> str | None:
+    """Upload one file to the HF bucket and return its public URL.
+
+    Uses HfApi.batch_bucket_files, the documented bucket writer, then reads
+    the size back so a truncated upload cannot be recorded as archived.
+    None when no token is configured (local --no-upload runs).
+    """
+    token = os.environ.get("HF_TOKEN", "").strip()
+    if not token:
+        return None
+    try:
+        from huggingface_hub import HfApi
+    except ImportError as e:
+        raise RuntimeError("needs huggingface_hub (pip install huggingface_hub)") from e
+
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    api = HfApi(token=token)
+    last = None
+    for attempt in (1, 2):
+        try:
+            api.batch_bucket_files(HF_BUCKET, add=[(str(path), remote_path)])
+            meta = api.get_bucket_file_metadata(HF_BUCKET, remote_path)
+            if meta.size != path.stat().st_size:
+                raise RuntimeError(f"size mismatch: bucket {meta.size} != local {path.stat().st_size}")
+            return (f"https://huggingface.co/buckets/{HF_BUCKET}/resolve/"
+                    f"{quote(remote_path, safe='/')}")
+        except Exception as e:
+            last = e
+            time.sleep(3 * attempt)
+    raise RuntimeError(f"bucket upload failed: {type(last).__name__}: {last}")
+
+
+def bucket_stats() -> dict | None:
+    token = os.environ.get("HF_TOKEN", "").strip()
+    try:
+        from huggingface_hub import HfApi
+        info = HfApi(token=token or None).bucket_info(HF_BUCKET)
+        return {"bucket": info.id, "private": info.private,
+                "files": getattr(info, "total_files", None), "bytes": getattr(info, "size", None)}
+    except Exception:
+        return None
+
+
+def disk_free() -> int:
+    return shutil.disk_usage(ROOT).free
+
+
+# --------------------------------------------------------------------------
+# the run loop
+# --------------------------------------------------------------------------
+def pick_sources(requested: list[str], auto: bool) -> list[str]:
+    if not auto:
+        return requested
+    with db() as c:
+        rows = c.execute("SELECT sources, finished_at FROM runs WHERE finished_at IS NOT NULL "
+                         "ORDER BY id DESC LIMIT 20").fetchall()
+    seen = set()
+    for r in rows:
+        seen.update((r["sources"] or "").split(","))
+    missing = [s for s in requested if s not in seen]
+    if missing:
+        return missing[:2]
+    last = rows[0]["sources"].split(",") if rows else []
+    rotated = [s for s in requested if s not in last] or requested
+    return rotated[:2]
+
+
+def select_apps(sources: list[str], limit: int, order: str, max_attempts: int,
+                only: list[str] | None = None) -> list:
+    q = ("SELECT * FROM apps WHERE status IN ('new','failed') AND attempts < ? "
+         "AND source IN (%s) " % ",".join("?" * len(sources)))
+    params: list = [max_attempts, *sources]
+    if only:
+        q += "AND slug IN (%s) " % ",".join("?" * len(only))
+        params.extend(only)
+    q += "ORDER BY id " + ("DESC" if order == "newest" else "ASC") + " LIMIT ?"
+    params.append(limit)
+    with db() as c:
+        return c.execute(q, params).fetchall()
+
+
+def process_app(row, max_variants: int, upload: bool, keep: bool,
+                max_bytes: int, used_bytes: int, dry_run: bool) -> dict:
+    src, url, app_id = row["source"], row["url"], row["id"]
+    out = {"resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+
+    if dry_run:
+        # resolve only: touch nothing, so a dry run never burns an attempt
+        log(f"  [{src}] {row['slug'][:60]}  (dry run)")
+        try:
+            variants = RESOLVERS[src](url, max_variants)
+        except Exception as e:
+            log(f"    resolve failed: {type(e).__name__}: {e}")
+            return out | {"failed": 1}
+        for v in variants:
+            log(f"    would fetch {v['label'][:60]}  {v['url'][:90]}")
+        return out | {"resolved": len(variants)}
+
+    log(f"  [{src}] {row['slug'][:60]}  attempt {row['attempts'] + 1}")
+
+    with db() as c:
+        c.execute("UPDATE apps SET attempts=attempts+1, updated_at=? WHERE id=?", (now(), app_id))
+        c.commit()
+
+    try:
+        if src == "modyolo" and not os.environ.get("MODYOLO_COOKIE"):
+            raise RuntimeError("modyolo needs MODYOLO_COOKIE on a runner (cf_clearance is IP-bound)")
+        variants = RESOLVERS[src](url, max_variants)
+    except Exception as e:
+        msg = f"{type(e).__name__}: {e}"[:400]
+        log(f"    resolve failed: {msg}")
+        with db() as c:
+            c.execute("UPDATE apps SET status='failed', last_error=?, updated_at=? WHERE id=?",
+                      (msg, now(), app_id))
+            c.commit()
+        out["failed"] += 1
+        return out
+
+    if not variants:
+        with db() as c:
+            c.execute("UPDATE apps SET status='failed', last_error='no files', updated_at=? "
+                      "WHERE id=?", (now(), app_id))
+            c.commit()
+        out["failed"] += 1
+        return out
+
+    out["resolved"] = len(variants)
+    with db() as c:
+        for v in variants:
+            c.execute(
+                "INSERT INTO files(app_id,label,url,referer,status,created_at,updated_at) "
+                "VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
+                "url=excluded.url, referer=excluded.referer, updated_at=excluded.updated_at",
+                (app_id, v["label"][:160], v["url"], v.get("referer"), now(), now()))
+        c.execute("UPDATE apps SET status='ready', last_error=NULL, updated_at=? WHERE id=?",
+                  (now(), app_id))
+        c.commit()
+
+    with db() as c:
+        files = c.execute("SELECT * FROM files WHERE app_id=? AND status!='done' ORDER BY id",
+                          (app_id,)).fetchall()
+
+    ok_files = 0
+    for f in files:
+        if used_bytes + out["bytes"] >= max_bytes:
+            log("    byte cap reached; stopping this app")
+            break
+        if disk_free() < MIN_FREE:
+            raise SystemExit("disk guard: under 2 GiB free")
+        try:
+            dest = WORK / src / f"{app_id}-{safe_name(f['label'], 120)}"
+            if not dest.suffix:
+                dest = dest.with_suffix(".bin")
+            if dry_run:
+                log(f"    would fetch {f['url'][:90]}")
+                continue
+            log(f"    fetching {f['label'][:70]}")
+            got = download(f["url"], dest, referer=f["referer"])
+            problem = verify_apk(dest)
+            if problem:
+                dest.unlink(missing_ok=True)
+                raise RuntimeError(f"verify: {problem}")
+
+            with db() as c:
+                dup = c.execute("SELECT id FROM files WHERE sha256=? AND status='done' AND id!=?",
+                                (got["sha256"], f["id"])).fetchone()
+            asset_url = None
+            prefix = asset_prefix(src)
+            asset_name = safe_name(f"{row['slug']}__{f['label']}", 180)
+            remote = f"{prefix}/{asset_name}"
+            if dup:
+                log(f"    duplicate of file {dup['id']}; not uploading")
+                status = "dup"
+            else:
+                if upload:
+                    asset_url = bucket_upload(dest, remote)
+                    if not asset_url:
+                        raise RuntimeError("HF_TOKEN unset; refusing to mark archived")
+                    log(f"    uploaded -> {HF_BUCKET}/{remote}")
+                status = "done"
+            with db() as c:
+                c.execute("UPDATE files SET status=?, bytes=?, sha256=?, path=?, "
+                          "asset_tag=?, asset_name=?, updated_at=? WHERE id=?",
+                          (status, got["bytes"], got["sha256"], None,
+                           prefix if (upload and not dup) else None,
+                           remote if (upload and not dup) else None,
+                           now(), f["id"]))
+                c.commit()
+            out["downloaded"] += 1
+            out["uploaded"] += 1 if asset_url else 0
+            out["bytes"] += got["bytes"]
+            used_bytes += got["bytes"]
+            ok_files += 1
+            if not keep:
+                dest.unlink(missing_ok=True)
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"[:400]
+            log(f"    file failed: {msg}")
+            with db() as c:
+                c.execute("UPDATE files SET attempts=attempts+1, last_error=?, updated_at=? "
+                          "WHERE id=?", (msg, now(), f["id"]))
+                c.commit()
+            out["failed"] += 1
+
+    with db() as c:
+        left = c.execute("SELECT COUNT(*) n FROM files WHERE app_id=? AND status='pending'",
+                         (app_id,)).fetchone()["n"]
+        state = "archived" if left == 0 and ok_files else ("failed" if not ok_files else "ready")
+        c.execute("UPDATE apps SET status=?, updated_at=? WHERE id=?", (state, now(), app_id))
+        c.commit()
+    return out
+
+
+def cmd_run(args) -> dict:
+    import apkdl
+    ck = os.environ.get("APKDL_COOKIE_FILE")
+    if ck and Path(ck).exists():
+        apkdl._COOKIES = apkdl.load_cookies(ck)
+        apkdl._UA_OVERRIDE = apkdl.load_ua(ck)
+
+    requested = [s for s in args.sources.split(",") if s in ALL_SOURCES]
+    if args.allow_modyolo and "modyolo" not in requested:
+        requested.append("modyolo")
+    if not args.allow_modyolo:
+        requested = [s for s in requested if s != "modyolo"]
+    if not requested:
+        raise SystemExit("no usable sources selected")
+    sources = pick_sources(requested, args.source_schedule)
+    if args.source_schedule:
+        log(f"source schedule picked: {','.join(sources)}")
+
+    started = now()
+    with db() as c:
+        rid = c.execute("INSERT INTO runs(started_at,sources,note) VALUES(?,?,?)",
+                        (started, ",".join(sources), args.note or "")).lastrowid
+        c.commit()
+
+    totals = {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0,
+              "failed": 0, "bytes": 0}
+    if args.discover:
+        d = cmd_discover(sources, args.discover_pages)
+        totals["discovered"] = d["discovered"]
+
+    only = [x.strip() for x in (args.only or "").split(",") if x.strip()]
+    apps = select_apps(sources, args.limit, args.order, args.max_attempts, only)
+    log(f"run {rid}: {len(apps)} app(s) from {','.join(sources)} "
+        f"(limit {args.limit}, cap {args.max_gb} GiB, delay {args.delay}s)")
+    max_bytes = int(args.max_gb * 1024**3)
+    used = 0
+    deadline = time.time() + args.max_minutes * 60
+    for i, row in enumerate(apps, 1):
+        if used >= max_bytes:
+            log("global byte cap reached")
+            break
+        if time.time() > deadline:
+            log("time budget reached")
+            break
+        got = process_app(row, args.max_variants, not args.no_upload, args.keep,
+                          max_bytes, used, args.dry_run)
+        used += got["bytes"]
+        for k in ("resolved", "downloaded", "uploaded", "failed", "bytes"):
+            totals[k] += got[k]
+        if i < len(apps):
+            time.sleep(args.delay)
+
+    with db() as c:
+        c.execute("UPDATE runs SET finished_at=?, discovered=?, resolved=?, downloaded=?, "
+                  "uploaded=?, failed=?, bytes=? WHERE id=?",
+                  (now(), totals["discovered"], totals["resolved"], totals["downloaded"],
+                   totals["uploaded"], totals["failed"], totals["bytes"], rid))
+        c.commit()
+    if not args.keep:
+        shutil.rmtree(WORK, ignore_errors=True)
+    log(f"done: {json.dumps(totals)}")
+    return totals
+
+
+def cmd_status() -> dict:
+    with db() as c:
+        by_src = c.execute(
+            "SELECT source, status, COUNT(*) n FROM apps GROUP BY source, status "
+            "ORDER BY source, status").fetchall()
+        files = c.execute("SELECT status, COUNT(*) n, COALESCE(SUM(bytes),0) b "
+                          "FROM files GROUP BY status").fetchall()
+        totals = c.execute("SELECT COUNT(*) apps FROM apps").fetchone()["apps"]
+        archived = c.execute("SELECT COUNT(*) n, COALESCE(SUM(f.bytes),0) b FROM files f "
+                             "WHERE f.status='done'").fetchone()
+        last = c.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 3").fetchall()
+    print(f"state: {STATE}  ({STATE.stat().st_size if STATE.exists() else 0} B)")
+    print(f"apps:  {totals}")
+    for r in by_src:
+        print(f"  {r['source']:10s} {r['status']:10s} {r['n']:6d}")
+    print("files:")
+    for r in files:
+        print(f"  {r['status']:10s} {r['n']:6d}  {human(r['b'])}")
+    print(f"archived bytes: {human(archived['b'])}")
+    st = bucket_stats()
+    if st:
+        print(f"bucket: {st['bucket']}  files={st['files']}  "
+              f"size={human(st['bytes'])}  private={st['private']}")
+    print("recent runs:")
+    for r in last:
+        dur = (r["finished_at"] or now()) - (r["started_at"] or now())
+        print(f"  #{r['id']} {r['sources']} {dur}s  dl={r['downloaded']} up={r['uploaded']} "
+              f"fail={r['failed']} {human(r['bytes'])}")
+    return {"apps": totals, "archived_bytes": archived["b"]}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="slow APK archiver for CI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("discover", help="walk listings and record new apps")
+    d.add_argument("--sources", default=",".join(ALL_SOURCES))
+    d.add_argument("--discover-pages", type=int, default=2)
+
+    r = sub.add_parser("run", help="discover (optional), resolve, download, upload")
+    r.add_argument("--sources", default=",".join(ALL_SOURCES))
+    r.add_argument("--source-schedule", action="store_true",
+                   help="pick the two least recently used sources")
+    r.add_argument("--allow-modyolo", action="store_true")
+    r.add_argument("--limit", type=int, default=6, help="apps per run")
+    r.add_argument("--max-gb", type=float, default=6.0)
+    r.add_argument("--max-minutes", type=int, default=240)
+    r.add_argument("--max-variants", type=int, default=1)
+    r.add_argument("--max-attempts", type=int, default=3)
+    r.add_argument("--delay", type=float, default=20.0)
+    r.add_argument("--discover", action="store_true", default=True)
+    r.add_argument("--no-discover", dest="discover", action="store_false")
+    r.add_argument("--discover-pages", type=int, default=2)
+    r.add_argument("--order", choices=["newest", "oldest"], default="newest")
+    r.add_argument("--no-upload", action="store_true")
+    r.add_argument("--keep", action="store_true")
+    r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--only", default="", help="comma list of slugs to force")
+    r.add_argument("--note", default="")
+
+    s = sub.add_parser("status", help="print state summary")
+
+    a = ap.parse_args(argv)
+    if a.cmd == "status":
+        cmd_status()
+        return 0
+    if a.cmd == "discover":
+        cmd_discover([x for x in a.sources.split(",") if x in ALL_SOURCES], a.discover_pages)
+        return 0
+    cmd_run(a)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

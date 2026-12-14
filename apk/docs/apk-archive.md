@@ -1,0 +1,111 @@
+# APK archive — crawl slowly, store in a Hugging Face bucket
+
+`apk/scripts/apkarchive.py` + `.github/workflows/apk-archive.yml`.
+
+Nothing is archived on a workstation. A GitHub Action wakes up, walks a couple of
+listing pages, resolves a handful of apps, downloads each file to the runner,
+verifies it, uploads it to the HF bucket, deletes it, and commits the state DB
+back to the repo. The next run continues where this one stopped.
+
+Bucket: **`sacreblue/apk`** (public). Override with `HF_BUCKET`.
+
+## Storage model
+
+| what | where | why |
+|---|---|---|
+| APK / XAPK bytes | HF bucket key `<source>/<YYYY-MM>/<slug>__<label>` | object storage, no repo bloat |
+| public URL | `https://huggingface.co/buckets/sacreblue/apk/resolve/<key>` | direct GET, Range supported |
+| index / state | `apk/archive/state.db` committed by the workflow | survives runs, diffable |
+| run log | `apk/archive/runs.log` committed alongside | audit trail |
+| work files | `apk/archive/work/` (gitignored) | deleted after upload |
+
+Uploads use `HfApi.batch_bucket_files`; after each one the size is read back
+from the bucket, so a truncated upload is never recorded as archived. The DB
+stores `asset_tag` (prefix), `asset_name` (object key) and the sha256.
+
+Verified round-trip (2026-12-14): 1.3 MB APK → bucket → public GET
+`200, application/octet-stream`, sha256 identical to the local file, Range
+`206` honoured.
+
+## Flow
+
+    discover   listings / sitemaps -> apps(status=new)
+    resolve    app page -> direct file URL      -> files(status=pending)
+    download   stream to apk/archive/work, Range-resume within the run
+    verify     PK magic, size >= 64 KiB, sha256
+    upload     HfApi.batch_bucket_files -> files(status=done, asset_name, sha256)
+    commit     apk/archive/state.db + apk/archive/runs.log
+
+Dedupe is by sha256: if the same bytes are already archived from any source,
+the file is marked `dup` and never uploaded twice.
+
+## Politeness knobs
+
+| flag | default | meaning |
+|---|---|---|
+| `--source-schedule` | on in CI | pick the two least recently used sources |
+| `--limit` | 10 | apps per run |
+| `--max-gb` | 6 | hard byte cap per run |
+| `--delay` | 20 s | sleep between apps |
+| `--discover-pages` | 2 | listing/sitemap pages crawled |
+| `--max-variants` | 1 | files per app (rockmods = 30 s per variant) |
+| `--max-minutes` | 240 | stop before the runner's 6 h limit |
+| `--max-attempts` | 3 | then the app is parked as failed |
+
+A disk guard aborts the run below 2 GiB free, and only one item is ever in
+flight.
+
+## Sources
+
+| source | discovery | resolution | CI? |
+|---|---|---|---|
+| an1 | `/games/page/N`, `/programmy/page/N` | static dw page | yes |
+| rockmods | `/apps?page=N`, `/games?page=N` | zdrive 7-stage, 3 × 10 s | yes (slow) |
+| apkvision | sitemap index → `post-sitemap*.xml` | static anchor | yes |
+| liteapks | `/apps?page=N`, `/games?page=N` | token + referer | yes |
+| modyolo | `/apps/page/N` | direct anchors | **only with a residential proxy** |
+
+modyolo's file host needs a `cf_clearance` bound to the IP and UA that minted
+it. A runner cannot borrow a workstation cookie (see
+`clearance-notes.md`), so the source is skipped unless
+`--allow-modyolo` is set and `MODYOLO_COOKIE` comes from the same egress.
+
+## Setup
+
+1. Push the repo; the workflow appears as **apk-archive**.
+2. Add secret `HF_TOKEN` (write access to the bucket).
+   Optional repo variable `HF_BUCKET` if you move off `sacreblue/apk`.
+3. Settings → Actions → General → Workflow permissions: **Read and write**
+   (needed only to commit `apk/archive/state.db`).
+4. Run it: **Actions → apk-archive → Run workflow**, or
+   `gh workflow run apk-archive -f sources=apkvision -f limit=3 -f max_gb=2`.
+
+Schedule is `17 3 * * *` (daily, off-peak minute).
+
+## Local smoke test (uploads for real)
+
+    export HF_TOKEN=...
+    .venv/bin/python apk/scripts/apkarchive.py status
+    .venv/bin/python apk/scripts/apkarchive.py discover --sources apkvision --discover-pages 1
+    .venv/bin/python apk/scripts/apkarchive.py run --sources apkvision --limit 1 \
+        --no-discover --delay 0
+
+Add `--no-upload` to resolve/download without writing to the bucket (that is a
+test mode: rows get `done` with no `asset_name`, and CI would archive them later).
+
+## Operating
+
+    python3 apk/scripts/apkarchive.py status      # apps, files, archived bytes, bucket totals
+
+    .venv/bin/python -c "from huggingface_hub import list_bucket_tree; \
+      print([f.path for f in list_bucket_tree('sacreblue/apk')][:20])"
+
+Recovery: a failed file keeps `last_error` and retries until `--max-attempts`.
+Force a full re-resolve:
+
+    sqlite3 apk/archive/state.db "delete from files where app_id=(select id from apps where slug='x')"
+    sqlite3 apk/archive/state.db "update apps set status='new', attempts=0 where slug='x'"
+
+Re-upload a file that exists on disk but is missing from the bucket: put the file
+under `apk/archive/work/<source>/` and call `bucket_upload(path, key)` directly, or
+just clear the row and let the next run redo it.

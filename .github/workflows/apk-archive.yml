@@ -1,0 +1,169 @@
+name: apk-archive
+
+# Slow, resumable archiving of APKs from the five sources.
+#
+# Binaries never live in git or on the runner: each file is downloaded,
+# verified, uploaded to the Hugging Face bucket (sacreblue/apk by default,
+# key <source>/<YYYY-MM>/<slug>__<label>), then deleted. Only
+# apk/archive/state.db and apk/archive/runs.log are committed, so the next run knows
+# what it already has.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"        # once a day; raise the cadence deliberately
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: Comma list (blank = rotation picks two least recent)
+        default: ""
+        required: false
+      only:
+        description: Force a slug (comma list; blank = normal queue)
+        default: ""
+        required: false
+      limit:
+        description: Apps to process this run
+        default: "10"
+        required: false
+      max_gb:
+        description: Byte cap for this run
+        default: "6"
+        required: false
+      discover_pages:
+        description: Listing/sitemap pages to crawl
+        default: "2"
+        required: false
+      delay:
+        description: Seconds to sleep between apps
+        default: "20"
+        required: false
+      max_variants:
+        description: Files per app (rockmods costs 30 s per variant)
+        default: "1"
+        required: false
+      dry_run:
+        description: Resolve only, download nothing
+        default: false
+        type: boolean
+      allow_modyolo:
+        description: Include modyolo (needs MODYOLO_COOKIE)
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Environment report
+        run: |
+          echo "runner: $(uname -sr)"
+          nproc; free -h | head -2; df -h / | tail -1
+          gh --version | head -1
+
+      - name: Install deps
+        run: |
+          python3 -m pip install --quiet --upgrade pip
+          python3 -m pip install --quiet "curl_cffi>=0.7" "huggingface_hub>=2.7"
+
+      - name: Check HF access
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_BUCKET: ${{ vars.HF_BUCKET || 'sacreblue/apk' }}
+        run: |
+          if [ -z "${HF_TOKEN:-}" ]; then
+            echo "::error::HF_TOKEN repo secret is not set"
+            exit 1
+          fi
+          python3 -c "import os;from huggingface_hub import HfApi;i=HfApi(token=os.environ['HF_TOKEN']).bucket_info(os.environ['HF_BUCKET']);print('bucket ok:',i.id,'files=',getattr(i,'total_files','?'),'private=',i.private)"
+
+      - name: Archive batch
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_BUCKET: ${{ vars.HF_BUCKET || 'sacreblue/apk' }}
+          MODYOLO_COOKIE: ${{ secrets.MODYOLO_COOKIE }}
+          MODYOLO_UA: ${{ secrets.MODYOLO_UA }}
+          IN_SOURCES: ${{ inputs.sources }}
+          IN_ONLY: ${{ inputs.only }}
+          IN_LIMIT: ${{ inputs.limit }}
+          IN_MAX_GB: ${{ inputs.max_gb }}
+          IN_PAGES: ${{ inputs.discover_pages }}
+          IN_DELAY: ${{ inputs.delay }}
+          IN_VARIANTS: ${{ inputs.max_variants }}
+          IN_DRY: ${{ inputs.dry_run }}
+          IN_MODYOLO: ${{ inputs.allow_modyolo }}
+        run: |
+          set -euo pipefail
+          args=(run --limit "${IN_LIMIT:-10}" --max-gb "${IN_MAX_GB:-6}"
+                --discover-pages "${IN_PAGES:-2}" --delay "${IN_DELAY:-20}"
+                --max-variants "${IN_VARIANTS:-1}")
+          if [ -n "${IN_SOURCES:-}" ]; then
+            args+=(--sources "$IN_SOURCES")
+          else
+            args+=(--source-schedule)
+          fi
+          if [ -n "${IN_ONLY:-}" ]; then args+=(--only "$IN_ONLY"); fi
+          if [ "${IN_DRY:-false}" = "true" ]; then args+=(--dry-run); fi
+          if [ "${IN_MODYOLO:-false}" = "true" ]; then
+            args+=(--allow-modyolo)
+            if [ -z "${MODYOLO_COOKIE:-}" ]; then
+              echo "::warning::allow_modyolo requested but MODYOLO_COOKIE is unset"
+            fi
+          fi
+          echo "running: python3 apk/scripts/apkarchive.py ${args[*]}"
+          python3 apk/scripts/apkarchive.py "${args[@]}"
+
+      - name: Commit state
+        if: always()
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/archive/state.db apk/archive/runs.log 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "state unchanged"
+          else
+            git commit -m "archive: state $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
+            git push
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## APK archive"
+            echo ""
+            echo "```"
+            python3 apk/scripts/apkarchive.py status || true
+            echo "```"
+            echo ""
+            echo "bucket:"
+            echo "```"
+            python3 -c "import os;from huggingface_hub import HfApi;i=HfApi(token=os.environ.get('HF_TOKEN') or None).bucket_info(os.environ.get('HF_BUCKET','sacreblue/apk'));print(i.id,'files=',getattr(i,'total_files','?'),'size=',getattr(i,'size',0),'private=',i.private)" || true
+            echo "```"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload run log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apkarchive-log-${{ github.run_id }}
+          path: apk/archive/runs.log
+          retention-days: 30
+          if-no-files-found: ignore
