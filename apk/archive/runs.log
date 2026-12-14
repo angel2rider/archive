@@ -711,3 +711,47 @@
 2026-12-14T15:41:31Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/extreme-car-simulator-racing-41505
 2026-12-14T15:41:32Z   source androeed done: dl=0 up=0 fail=12 0 B in 12s
 2026-12-14T15:41:32Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 12, "bytes": 0}
+2026-12-14T15:43:15Z   discovered 5play: 24 seen, 0 new
+2026-12-14T15:43:16Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:43:16Z run 21: 12 app(s) from 5play,androeed (limit 12, cap 4.0 GiB, delay 1.0s, concurrency 16, conns 4)
+2026-12-14T15:43:16Z   source 5play: 6 app(s), 6 lane(s)
+2026-12-14T15:43:16Z   [5play] 4948-adobe-photoshop-lightroom-cc  attempt 1
+2026-12-14T15:43:16Z   source androeed: 6 app(s), 6 lane(s)
+2026-12-14T15:43:16Z   [androeed] mechanic-car-tuning-simulator-42517  attempt 1
+2026-12-14T15:43:17Z     fetching lightroom-11.6.10-premium-5play.apk
+2026-12-14T15:43:17Z     fetching Mechanic_e3c8cb8bbc621b3c.apk
+2026-12-14T15:43:17Z   [5play] 3688-adguard-content-blocker  attempt 1
+2026-12-14T15:43:17Z   [androeed] learn-math-games-for-kids-1c-42509  attempt 1
+2026-12-14T15:43:18Z     fetching adguard-premium-4.15.0-mod-5play.apk
+2026-12-14T15:43:18Z     fetching MathGames5_5_2115_1ba5652f2767d500.apk
+2026-12-14T15:43:18Z   [5play] 22144-breath-companion  attempt 1
+2026-12-14T15:43:18Z   [androeed] beadies-kids-learning-games-42508  attempt 1
+2026-12-14T15:43:19Z     fetching Tsvetnyashki1_7_177_d2ef478a5873d469.apk
+2026-12-14T15:43:19Z     fetching breath-companion-4.4.5-mod-t-5play.apk
+2026-12-14T15:43:19Z   [5play] 489-whatsapp-messenger  attempt 1
+2026-12-14T15:43:19Z   [androeed] ppsspp-psp-emulator-42506  attempt 1
+2026-12-14T15:43:20Z     fetching whatsapp-messenger-2.26.46.82-5play.apk
+2026-12-14T15:43:20Z     fetching ppsspp_4de67182898ebaee.apk
+2026-12-14T15:43:20Z   [5play] 22142-claude-by-anthropic  attempt 1
+2026-12-14T15:43:20Z   [androeed] cashier-life-store-simulator-42505  attempt 1
+2026-12-14T15:43:21Z     fetching Cashier-Life-Store-Simulator_1_8_0_modded_312ff32cbaa90d4e.apk
+2026-12-14T15:43:21Z   [5play] 271-google-play-store  attempt 1
+2026-12-14T15:43:21Z   [androeed] west-escape-42504  attempt 1
+2026-12-14T15:43:22Z     fetching claude-1.261211.19-5play.apk
+2026-12-14T15:43:22Z     fetching google-play-store-54.7.11-5play.apk
+2026-12-14T15:43:22Z     fetching West_Escape_10436eb3844762d4.apk
+2026-12-14T15:43:24Z     uploaded -> sacreblue/apk/5play/2026-12/22144-breath-companion__breath-companion-4.4.5-mod-t-5play.apk
+2026-12-14T15:43:24Z     uploaded -> sacreblue/apk/5play/2026-12/3688-adguard-content-blocker__adguard-premium-4.15.0-mod-5play.apk
+2026-12-14T15:43:24Z     uploaded -> sacreblue/apk/5play/2026-12/22142-claude-by-anthropic__claude-1.261211.19-5play.apk
+2026-12-14T15:43:25Z     uploaded -> sacreblue/apk/5play/2026-12/489-whatsapp-messenger__whatsapp-messenger-2.26.46.82-5play.apk
+2026-12-14T15:43:25Z     uploaded -> sacreblue/apk/5play/2026-12/271-google-play-store__google-play-store-54.7.11-5play.apk
+2026-12-14T15:43:28Z     uploaded -> sacreblue/apk/5play/2026-12/4948-adobe-photoshop-lightroom-cc__lightroom-11.6.10-premium-5play.apk
+2026-12-14T15:43:28Z   source 5play done: dl=6 up=6 fail=0 1.2 GB in 11s
+2026-12-14T15:43:29Z     uploaded -> sacreblue/apk/androeed/2026-12/ppsspp-psp-emulator-42506__ppsspp_4de67182898ebaee.apk
+2026-12-14T15:43:42Z     uploaded -> sacreblue/apk/androeed/2026-12/cashier-life-store-simulator-42505__Cashier-Life-Store-Simulator_1_8_0_modded_312ff32cbaa90d4e.apk
+2026-12-14T15:43:51Z     uploaded -> sacreblue/apk/androeed/2026-12/beadies-kids-learning-games-42508__Tsvetnyashki1_7_177_d2ef478a5873d469.apk
+2026-12-14T15:43:53Z     uploaded -> sacreblue/apk/androeed/2026-12/west-escape-42504__West_Escape_10436eb3844762d4.apk
+2026-12-14T15:44:09Z     uploaded -> sacreblue/apk/androeed/2026-12/learn-math-games-for-kids-1c-42509__MathGames5_5_2115_1ba5652f2767d500.apk
+2026-12-14T15:45:16Z     uploaded -> sacreblue/apk/androeed/2026-12/mechanic-car-tuning-simulator-42517__Mechanic_e3c8cb8bbc621b3c.apk
+2026-12-14T15:45:16Z   source androeed done: dl=6 up=6 fail=0 2.2 GB in 120s
+2026-12-14T15:45:16Z done: {"discovered": 0, "resolved": 12, "downloaded": 12, "uploaded": 12, "failed": 0, "bytes": 3617510604}
