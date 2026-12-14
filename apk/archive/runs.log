@@ -758,3 +758,20 @@
 2026-12-14T15:46:24Z   discovered androeed: 250 seen, 0 new
 2026-12-14T15:46:24Z run 22: 0 app(s) from androeed (limit 2, cap 3.0 GiB, delay 1.0s, concurrency 2, conns 16)
 2026-12-14T15:46:24Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T15:47:25Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:47:25Z run 23: 6 app(s) from androeed (limit 6, cap 4.0 GiB, delay 1.0s, concurrency 6, conns 16)
+2026-12-14T15:47:25Z   source androeed: 6 app(s), 6 lane(s)
+2026-12-14T15:47:25Z   [androeed] makeup-games-for-kids-salon-41491  attempt 2
+2026-12-14T15:47:25Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/makeup-games-for-kids-salon-41491
+2026-12-14T15:47:26Z   [androeed] nico-el-doctor-pelut-41492  attempt 2
+2026-12-14T15:47:26Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/nico-el-doctor-pelut-41492
+2026-12-14T15:47:27Z   [androeed] dark-romance-notre-dame-41494  attempt 2
+2026-12-14T15:47:27Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/dark-romance-notre-dame-41494
+2026-12-14T15:47:28Z   [androeed] pixel-network-41495  attempt 2
+2026-12-14T15:47:28Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/pixel-network-41495
+2026-12-14T15:47:29Z   [androeed] bingo-cozy-decorate-home-41496  attempt 2
+2026-12-14T15:47:29Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/bingo-cozy-decorate-home-41496
+2026-12-14T15:47:30Z   [androeed] merge-gems-party-time-41497  attempt 2
+2026-12-14T15:47:30Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/merge-gems-party-time-41497
+2026-12-14T15:47:31Z   source androeed done: dl=0 up=0 fail=6 0 B in 6s
+2026-12-14T15:47:31Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 6, "bytes": 0}
