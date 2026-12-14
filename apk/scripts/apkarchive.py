@@ -720,7 +720,8 @@ def pick_sources(requested: list[str], auto: bool) -> list[str]:
 def select_apps(sources: list[str], limit: int, order: str, max_attempts: int,
                 only: list[str] | None = None) -> list:
     # 'ready' means a previous run stopped mid-app: resume its pending files.
-    q = ("SELECT * FROM apps WHERE status IN ('new','failed','ready') AND attempts < ? "
+    q = ("SELECT * FROM apps WHERE status IN ('new','failed','ready') "
+         "AND (status='ready' OR attempts < ?) "
          "AND source IN (%s) " % ",".join("?" * len(sources)))
     params: list = [max_attempts, *sources]
     if only:
@@ -734,7 +735,7 @@ def select_apps(sources: list[str], limit: int, order: str, max_attempts: int,
 
 def process_app(row, max_variants: int, upload: bool, keep: bool,
                 budget: Budget, dry_run: bool, conns: int = 1,
-                progress: bool = True) -> dict:
+                progress: bool = True, max_attempts: int = 3) -> dict:
     src, url, app_id = row["source"], row["url"], row["id"]
     out = {"resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
 
@@ -791,7 +792,7 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
         c.commit()
 
     with db() as c:
-        files = c.execute("SELECT * FROM files WHERE app_id=? AND status!='done' ORDER BY id",
+        files = c.execute("SELECT * FROM files WHERE app_id=? AND status='pending' ORDER BY id",
                           (app_id,)).fetchall()
 
     ok_files = 0
@@ -852,8 +853,9 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
             msg = f"{type(e).__name__}: {e}"[:400]
             log(f"    file failed: {msg}")
             with db() as c:
-                c.execute("UPDATE files SET attempts=attempts+1, last_error=?, updated_at=? "
-                          "WHERE id=?", (msg, now(), f["id"]))
+                c.execute("UPDATE files SET attempts=attempts+1, last_error=?, updated_at=?, "
+                          "status=CASE WHEN attempts+1>=? THEN 'failed' ELSE status END "
+                          "WHERE id=?", (msg, now(), max_attempts, f["id"]))
                 c.commit()
             out["failed"] += 1
 
@@ -905,13 +907,8 @@ def cmd_run(args) -> dict:
         f"concurrency {concurrency}, conns {conns})")
     budget = Budget(int(args.max_gb * 1024**3))
     deadline = time.time() + args.max_minutes * 60
-    sem = {s: threading.Semaphore(SOURCE_LIMITS.get(s, 2)) for s in sources}
-
-    def work(row):
-        with sem[row["source"]]:
-            return process_app(row, args.max_variants, not args.no_upload, args.keep,
-                               budget, args.dry_run, conns,
-                               progress=(concurrency == 1))
+    stop = threading.Event()
+    keys = ("resolved", "downloaded", "uploaded", "failed", "bytes")
 
     if concurrency == 1:
         for i, row in enumerate(apps, 1):
@@ -921,51 +918,80 @@ def cmd_run(args) -> dict:
             if time.time() > deadline:
                 log("time budget reached")
                 break
-            got = work(row)
-            for k in ("resolved", "downloaded", "uploaded", "failed", "bytes"):
+            got = process_app(row, args.max_variants, not args.no_upload, args.keep,
+                              budget, args.dry_run, conns, progress=True,
+                              max_attempts=args.max_attempts)
+            for k in keys:
                 totals[k] += got[k]
             if i < len(apps):
                 time.sleep(args.delay)
     else:
-        pending = {}
-        stop = False
-        with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="app") as ex:
-            rows = iter(apps)
-            while True:
-                while not stop and len(pending) < concurrency:
-                    try:
-                        row = next(rows)
-                    except StopIteration:
+        # One pool per source: a slow source can only occupy its own lanes, so
+        # rockmods' 90 s counters never starve the fast sources.
+        groups: dict[str, list] = {}
+        for row in apps:
+            groups.setdefault(row["source"], []).append(row)
+        split = max(1, concurrency // max(1, len(groups)))
+        results: list[dict] = []
+        results_lock = threading.Lock()
+
+        def run_source(src, rows):
+            limit = max(1, min(SOURCE_LIMITS.get(src, 2), split))
+            local = {k: 0 for k in keys}
+            log(f"  source {src}: {len(rows)} app(s), {limit} lane(s)")
+            pending = {}
+            with ThreadPoolExecutor(max_workers=limit, thread_name_prefix=src) as ex:
+                it = iter(rows)
+                while True:
+                    while not stop.is_set() and len(pending) < limit:
+                        row = next(it, None)
+                        if row is None:
+                            break
+                        if budget.remaining() <= 0:
+                            log("global byte cap reached")
+                            stop.set()
+                            break
+                        if time.time() > deadline:
+                            log("time budget reached")
+                            stop.set()
+                            break
+                        pending[ex.submit(process_app, row, args.max_variants,
+                                          not args.no_upload, args.keep, budget,
+                                          args.dry_run, conns, False,
+                                          args.max_attempts)] = row
+                        if args.delay:
+                            time.sleep(args.delay)
+                    if not pending:
                         break
-                    if budget.remaining() <= 0:
-                        log("global byte cap reached")
-                        stop = True
-                        break
-                    if time.time() > deadline:
-                        log("time budget reached")
-                        stop = True
-                        break
-                    pending[ex.submit(work, row)] = row
-                    if args.delay:
-                        time.sleep(args.delay)
-                if not pending:
-                    break
-                done, _ = wait(pending, return_when=FIRST_COMPLETED)
-                for fut in done:
-                    row = pending.pop(fut)
-                    try:
-                        got = fut.result()
-                    except AbortRun as e:
-                        log(f"    abort: {e}")
-                        stop = True
-                        continue
-                    except Exception as e:
-                        log(f"    worker failed [{row['slug'][:40]}]: "
-                            f"{type(e).__name__}: {e}")
-                        totals["failed"] += 1
-                        continue
-                    for k in ("resolved", "downloaded", "uploaded", "failed", "bytes"):
-                        totals[k] += got[k]
+                    done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                    for fut in done:
+                        row = pending.pop(fut)
+                        try:
+                            got = fut.result()
+                        except AbortRun as e:
+                            log(f"    abort: {e}")
+                            stop.set()
+                            continue
+                        except Exception as e:
+                            log(f"    worker failed [{row['slug'][:40]}]: "
+                                f"{type(e).__name__}: {e}")
+                            local["failed"] += 1
+                            continue
+                        for k in keys:
+                            local[k] += got[k]
+            with results_lock:
+                results.append(local)
+
+        threads = [threading.Thread(target=run_source, args=(src, rows),
+                                    name=f"src-{src}")
+                   for src, rows in groups.items()]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        for local in results:
+            for k in keys:
+                totals[k] += local[k]
 
     with db() as c:
         c.execute("UPDATE runs SET finished_at=?, discovered=?, resolved=?, downloaded=?, "
