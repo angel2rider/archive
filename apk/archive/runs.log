@@ -755,3 +755,6 @@
 2026-12-14T15:45:16Z     uploaded -> sacreblue/apk/androeed/2026-12/mechanic-car-tuning-simulator-42517__Mechanic_e3c8cb8bbc621b3c.apk
 2026-12-14T15:45:16Z   source androeed done: dl=6 up=6 fail=0 2.2 GB in 120s
 2026-12-14T15:45:16Z done: {"discovered": 0, "resolved": 12, "downloaded": 12, "uploaded": 12, "failed": 0, "bytes": 3617510604}
+2026-12-14T15:46:24Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:46:24Z run 22: 0 app(s) from androeed (limit 2, cap 3.0 GiB, delay 1.0s, concurrency 2, conns 16)
+2026-12-14T15:46:24Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
