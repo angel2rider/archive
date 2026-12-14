@@ -675,3 +675,6 @@
 2026-12-14T15:33:57Z     fetching Dice_of_Kalma_2_1_0_f2322ae9bd8b172a.apk
 2026-12-14T15:34:07Z     uploaded -> sacreblue/apk/androeed/2026-12/dice-of-kalma-dice-roguelike-42527__Dice_of_Kalma_2_1_0_f2322ae9bd8b172a.apk
 2026-12-14T15:34:07Z done: {"discovered": 0, "resolved": 4, "downloaded": 4, "uploaded": 4, "failed": 0, "bytes": 471462898}
+2026-12-14T15:35:54Z   discovered 5play: 891 seen, 867 new
+2026-12-14T15:35:54Z run 18: 0 app(s) from 5play (limit 0, cap 1.0 GiB, delay 1.0s, concurrency 1, conns 4)
+2026-12-14T15:35:54Z done: {"discovered": 867, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
