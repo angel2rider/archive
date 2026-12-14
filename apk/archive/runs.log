@@ -18,3 +18,8 @@
 2026-12-14T11:55:53Z   [apkvision] goblin-tools-119889  (dry run)
 2026-12-14T11:55:53Z     would fetch v1.2.0-apk  https://dl.apkvision.org/goblin-tools/goblin-tools-v1-2-0-mod-apkvision.apk
 2026-12-14T11:55:53Z done: {"discovered": 0, "resolved": 1, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T11:56:59Z   discovered apkvision: 0 seen, 0 new
+2026-12-14T11:56:59Z run 4: 1 app(s) from apkvision (limit 1, cap 1.0 GiB, delay 0.0s)
+2026-12-14T11:56:59Z   [apkvision] goblin-tools-119889  (dry run)
+2026-12-14T11:56:59Z     would fetch v1.2.0-apk  https://dl.apkvision.org/goblin-tools/goblin-tools-v1-2-0-mod-apkvision.apk
+2026-12-14T11:56:59Z done: {"discovered": 0, "resolved": 1, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
