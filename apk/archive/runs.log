@@ -641,3 +641,11 @@
 2026-12-14T15:28:05Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0RpY2Vfb2Z
 2026-12-14T15:28:05Z     would fetch vpnify-2.3.1-premium-5play.apk  https://a0375781bc284f28babebca5d9a9079b.r2.cloudflarestorage.com/5play/files/2026-11/vpni
 2026-12-14T15:28:06Z done: {"discovered": 274, "resolved": 4, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T15:29:26Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:29:26Z run 15: 2 app(s) from androeed (limit 2, cap 2.0 GiB, delay 1.0s, concurrency 2, conns 4)
+2026-12-14T15:29:26Z   source androeed: 2 app(s), 2 lane(s)
+2026-12-14T15:29:26Z   [androeed] hell-escape-42525  (dry run)
+2026-12-14T15:29:27Z   [androeed] dice-of-kalma-dice-roguelike-42527  (dry run)
+2026-12-14T15:29:27Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0hlbGxfRXN
+2026-12-14T15:29:28Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0RpY2Vfb2Z
+2026-12-14T15:29:28Z done: {"discovered": 0, "resolved": 2, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
