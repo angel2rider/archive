@@ -10,7 +10,7 @@ name: apk-archive
 
 on:
   schedule:
-    - cron: "17 3 * * *"        # once a day; raise the cadence deliberately
+    - cron: "17 */6 * * *"      # four runs a day, 30 GiB cap each
   workflow_dispatch:
     inputs:
       sources:
@@ -23,11 +23,11 @@ on:
         required: false
       limit:
         description: Apps to process this run
-        default: "10"
+        default: "100"
         required: false
       max_gb:
-        description: Byte cap for this run
-        default: "6"
+        description: Byte cap for this run (GiB)
+        default: "30"
         required: false
       discover_pages:
         description: Listing/sitemap pages to crawl
@@ -35,7 +35,7 @@ on:
         required: false
       delay:
         description: Seconds to sleep between apps
-        default: "20"
+        default: "2"
         required: false
       max_variants:
         description: Files per app (rockmods costs 30 s per variant)

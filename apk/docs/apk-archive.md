@@ -44,9 +44,9 @@ the file is marked `dup` and never uploaded twice.
 | flag | default | meaning |
 |---|---|---|
 | `--source-schedule` | on in CI | pick the two least recently used sources |
-| `--limit` | 10 | apps per run |
-| `--max-gb` | 6 | hard byte cap per run |
-| `--delay` | 20 s | sleep between apps |
+| `--limit` | 100 | apps per run |
+| `--max-gb` | 30 | hard byte cap per run |
+| `--delay` | 2 s | sleep between apps |
 | `--discover-pages` | 2 | listing/sitemap pages crawled |
 | `--max-variants` | 1 | files per app (rockmods = 30 s per variant) |
 | `--max-minutes` | 240 | stop before the runner's 6 h limit |
@@ -83,7 +83,7 @@ it. A runner cannot borrow a workstation cookie (see
 A missing `HF_TOKEN` fails the run before any download (the *Check HF access*
 step), so a misconfigured secret cannot look like a successful empty run.
 
-Schedule is `17 3 * * *` (daily, off-peak minute).
+Schedule is `17 */6 * * *` (four runs a day, 30 GiB cap each).
 
 ### Targeted CI test
 
