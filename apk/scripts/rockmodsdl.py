@@ -514,7 +514,8 @@ class Zinc:
             st, _, raw = self.req(urljoin(base, form["action"]), form["fields"], referer=file_url)
             html = raw.decode("utf-8", "replace")
             self.stages.append({"stage": 4 if want == "down_1Form" else 5,
-                                "status": st, "len": len(html),
+                                "status": st, "len": len(html), "cfg": bool(cfg),
+                                "counter": (cfg or {}).get("counter_time"),
                                 "nextForm": next_id in html if next_id else None})
             if st >= 400:
                 raise FetchError(f"{want} rejected: HTTP {st}: {_text(html)[:200]}")
@@ -527,7 +528,8 @@ class Zinc:
                 print("STAGE5_HTML_END", flush=True)
             snippet = _text(html)[:300].replace("\n", " ")
             raise FetchError(f"stage 5: final page not reached (no download button) "
-                             f"[HTTP {st}, {len(html)} B] {snippet}")
+                             f"[HTTP {st}, {len(html)} B] stages={json.dumps(self.stages[-4:])} "
+                             f"{snippet}")
 
         # 6 - generate
         cfg = self.config(html) or cfg

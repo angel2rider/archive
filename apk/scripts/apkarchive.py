@@ -396,7 +396,7 @@ def resolve_rockmods(url: str, max_variants: int) -> list[dict]:
     out = []
     for v in variants:
         share = rockmodsdl.resolve_share(v.token or "")
-        rec = rockmodsdl.Zinc(verbose=False, pause=10).resolve(share)
+        rec = rockmodsdl.Zinc(verbose=False, pause=None).resolve(share)
         out.append({"label": v.label or (v.token or "file")[:12],
                     "url": rec["download_link"], "referer": page_url,
                     "filetype": "apk", "size_hint": v.size})
