@@ -224,7 +224,7 @@ SOURCE_MINUTES = {"rockmods": 15}
 SEG_MIN = 4 * 1024**2
 # 16 lanes x conns segments can all be live at once; more streams help a lot
 # on per-connection-throttled CDNs (androeed caps a stream around 2-3 MB/s).
-SEG_SEM = threading.Semaphore(160)
+SEG_SEM = threading.Semaphore(256)
 
 
 def mbps(n: int, seconds: float) -> float:
@@ -1157,15 +1157,15 @@ def main(argv=None) -> int:
     r.add_argument("--source-schedule", action="store_true",
                    help="pick the two least recently used sources")
     r.add_argument("--allow-modyolo", action="store_true")
-    r.add_argument("--limit", type=int, default=100, help="apps per run")
-    r.add_argument("--max-gb", type=float, default=30.0)
+    r.add_argument("--limit", type=int, default=250, help="apps per run")
+    r.add_argument("--max-gb", type=float, default=80.0)
     r.add_argument("--max-minutes", type=int, default=240)
     r.add_argument("--max-variants", type=int, default=1)
     r.add_argument("--max-attempts", type=int, default=3)
-    r.add_argument("--delay", type=float, default=2.0)
+    r.add_argument("--delay", type=float, default=1.0)
     r.add_argument("--concurrency", type=int, default=16,
                    help="apps processed in parallel")
-    r.add_argument("--conns", type=int, default=4,
+    r.add_argument("--conns", type=int, default=12,
                    help="Range connections per file (1 = single stream)")
     r.add_argument("--discover", action="store_true", default=True)
     r.add_argument("--no-discover", dest="discover", action="store_false")

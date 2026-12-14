@@ -44,11 +44,11 @@ the file is marked `dup` and never uploaded twice.
 | flag | default | meaning |
 |---|---|---|
 | `--source-schedule` | on in CI | pick the two least recently used sources |
-| `--limit` | 100 | apps per run |
-| `--max-gb` | 30 | hard byte cap per run |
-| `--delay` | 2 s | sleep between app dispatches |
+| `--limit` | 250 | apps per run |
+| `--max-gb` | 80 | hard byte cap per run |
+| `--delay` | 1 s | sleep between app dispatches |
 | `--concurrency` | 16 | apps processed in parallel |
-| `--conns` | 4 | Range connections per file (1 = single stream) |
+| `--conns` | 12 | Range connections per file (1 = single stream) |
 | `--discover-pages` | 2 | listing/sitemap pages crawled (androeed: 250 apps per page) |
 | `--max-variants` | 1 | files per app (rockmods = 30 s per variant) |
 | `--max-minutes` | 240 | stop before the runner's 6 h limit |
@@ -69,8 +69,19 @@ Since then:
 - rockmods is capped at 8 apps and a 15-minute slice per run
   (`SOURCE_APP_CAP`, `SOURCE_MINUTES`) so it cannot hold a run open
 - every source logs `source <name> done: dl=… up=… fail=… <bytes> in Ns`
+- every file logs its own download and upload MB/s
 - 429s honour `Retry-After` in both segmented and single-stream downloads
 - bucket uploads retry 4 times (5/10/15 s) and fail fast on 401/403
+- run caps raised to 250 apps / 80 GiB four times a day; `--conns` 12 with a
+  global 256-segment semaphore (`SEG_SEM`)
+
+Per-source ceilings measured 2026-12-14 with per-file timing: the runner link
+is not the bottleneck (uploads reached 267 MB/s on a 1.5 GB file). 5play
+sustained ~110 MB/s aggregate. androeed throttles hard: ~2–3 MB/s per
+connection and only ~30 MB/s aggregate even with 128 Range streams across
+4 lanes, so more connections barely help that source — its queue simply
+drains at origin speed. an1/liteapks/apkvision remain the fast lane
+(~160 MB/s aggregate).
 
 ## Sources
 
@@ -107,10 +118,11 @@ it. A runner cannot borrow a workstation cookie (see
 A missing `HF_TOKEN` fails the run before any download (the *Check HF access*
 step), so a misconfigured secret cannot look like a successful empty run.
 
-Schedule is `17 */6 * * *` (four runs a day, 30 GiB cap each).
+Schedule is `17 */6 * * *` (four runs a day, 80 GiB cap each).
 
 Downloads are parallel at two levels: `--concurrency` apps at once (with a
-per-source cap of 4, rockmods 2) and `--conns` HTTP Range connections per
+per-source lane cap from `SOURCE_LIMITS`: 6 for the fast sources, liteapks 4,
+rockmods 2) and `--conns` HTTP Range connections per
 file. Sources that ignore Range fall back to a single stream automatically.
 State uses SQLite WAL with one short-lived connection per write; the CI commit
 step checkpoints the WAL before committing `state.db`, and apps left

@@ -10,7 +10,7 @@ name: apk-archive
 
 on:
   schedule:
-    - cron: "17 */6 * * *"      # four runs a day, 30 GiB cap each
+    - cron: "17 */6 * * *"      # four runs a day, 80 GiB cap each
   workflow_dispatch:
     inputs:
       sources:
@@ -23,11 +23,11 @@ on:
         required: false
       limit:
         description: Apps to process this run
-        default: "100"
+        default: "250"
         required: false
       max_gb:
         description: Byte cap for this run (GiB)
-        default: "30"
+        default: "80"
         required: false
       discover_pages:
         description: Listing/sitemap pages to crawl
@@ -35,7 +35,7 @@ on:
         required: false
       delay:
         description: Seconds to sleep between apps
-        default: "2"
+        default: "1"
         required: false
       order:
         description: Queue order (newest = most recently discovered first)
@@ -47,7 +47,7 @@ on:
         required: false
       conns:
         description: Range connections per file (1 = single stream)
-        default: "4"
+        default: "12"
         required: false
       max_variants:
         description: Files per app (rockmods costs 30 s per variant)
@@ -127,11 +127,11 @@ jobs:
           IN_MODYOLO: ${{ inputs.allow_modyolo }}
         run: |
           set -euo pipefail
-          args=(run --limit "${IN_LIMIT:-100}" --max-gb "${IN_MAX_GB:-30}"
-                --discover-pages "${IN_PAGES:-2}" --delay "${IN_DELAY:-2}"
+          args=(run --limit "${IN_LIMIT:-250}" --max-gb "${IN_MAX_GB:-80}"
+                --discover-pages "${IN_PAGES:-2}" --delay "${IN_DELAY:-1}"
                 --max-variants "${IN_VARIANTS:-1}"
                 --concurrency "${IN_CONCURRENCY:-16}"
-                --conns "${IN_CONNS:-4}"
+                --conns "${IN_CONNS:-12}"
                 --order "${IN_ORDER:-newest}")
           if [ -n "${IN_SOURCES:-}" ]; then
             args+=(--sources "$IN_SOURCES")
