@@ -1,6 +1,8 @@
 # Future sources: survey
 
-Researched 2026-12-14. None of these are implemented yet.
+Researched 2026-12-14. F-Droid is not implemented yet; 5play and
+androeed were added to the archiver the same day (see
+[apk-sites-chain.md](apk-sites-chain.md) and `apk/scripts/modsdl.py`).
 
 ## F-Droid — ready to add when wanted
 
@@ -61,7 +63,15 @@ Checked every site linked from `fmhy.net/mobile#modded-apks`.
 Verdict key: **add** = plain HTTP, no cookies, direct APK + Range;
 **brittle** = needs JS/countdown/nonce; **out** = robots or CF blocks it.
 
-### Add candidates
+### Implemented
+
+Both were wired on 2026-12-14 after a CI dry run, an upload test
+(4 files, 449.6 MB) and a catalog seed. Current scope:
+
+- **5play** — apps section only (`/en/android/apps/`); the games section is
+  deliberately not discovered. 891 apps seeded with a 45-page discovery run.
+- **androeed** — newest 500 (first 500 entries of `sitemap-apps-1.xml`,
+  250 per `--discover-pages` unit). The full catalog stays out of scope.
 
 #### 5play.org
 
@@ -126,7 +136,7 @@ Verdict key: **add** = plain HTTP, no cookies, direct APK + Range;
 
 ### Recommendation
 
-Only **5play** and **androeed** match the current pipeline (plain GETs,
+Only **5play** and **androeed** matched the current pipeline (plain GETs,
 no cookies, Range, robots-clean). Both catalogs are enormous, so queueing
 everything is not realistic: at 40 GiB/run androeed alone is ~220 runs.
 Pick one and seed it with a bounded slice (apps-only for 5play; newest N
