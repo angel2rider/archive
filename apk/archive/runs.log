@@ -627,3 +627,17 @@
 2026-12-14T13:18:42Z     fetching 97krAHTK-W4U
 2026-12-14T13:19:06Z     file failed: RuntimeError: bucket upload failed: ConnectionError: Network error: Request error: HTTP status client error (401 Unauthorized), domain: https://huggingface.co/api/buckets/sacreblue/apk/xet-write-token
 2026-12-14T13:19:06Z done: {"discovered": 0, "resolved": 129, "downloaded": 109, "uploaded": 106, "failed": 29, "bytes": 29838664674}
+2026-12-14T15:28:02Z   discovered 5play: 24 seen, 24 new
+2026-12-14T15:28:03Z   discovered androeed: 250 seen, 250 new
+2026-12-14T15:28:03Z run 14: 4 app(s) from 5play,androeed (limit 4, cap 5.0 GiB, delay 1.0s, concurrency 2, conns 4)
+2026-12-14T15:28:03Z   source androeed: 2 app(s), 1 lane(s)
+2026-12-14T15:28:03Z   source 5play: 2 app(s), 1 lane(s)
+2026-12-14T15:28:03Z   [androeed] hell-escape-42525  (dry run)
+2026-12-14T15:28:03Z   [5play] 33-mx-player-pro-mod  (dry run)
+2026-12-14T15:28:04Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0hlbGxfRXN
+2026-12-14T15:28:04Z   [androeed] dice-of-kalma-dice-roguelike-42527  (dry run)
+2026-12-14T15:28:05Z     would fetch mx-player-pro-1.93.4-ac3-dts-neon-5play.apk  https://a0375781bc284f28babebca5d9a9079b.r2.cloudflarestorage.com/5play/files/2026-11/mx-p
+2026-12-14T15:28:05Z   [5play] 1462-vpnify  (dry run)
+2026-12-14T15:28:05Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0RpY2Vfb2Z
+2026-12-14T15:28:05Z     would fetch vpnify-2.3.1-premium-5play.apk  https://a0375781bc284f28babebca5d9a9079b.r2.cloudflarestorage.com/5play/files/2026-11/vpni
+2026-12-14T15:28:06Z done: {"discovered": 274, "resolved": 4, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
