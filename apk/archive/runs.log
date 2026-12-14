@@ -34,3 +34,12 @@
 2026-12-14T11:58:50Z     fetching v1.2.0-apk
 2026-12-14T11:58:51Z     uploaded -> sacreblue/apk/apkvision/2026-12/goblin-tools-119889__v1.2.0-apk
 2026-12-14T11:58:51Z done: {"discovered": 0, "resolved": 1, "downloaded": 1, "uploaded": 1, "failed": 0, "bytes": 1403968}
+2026-12-14T11:59:43Z source schedule picked: rockmods,liteapks
+2026-12-14T11:59:45Z   discovered rockmods: 36 seen, 2 new
+2026-12-14T11:59:47Z   discovered liteapks: 55 seen, 33 new
+2026-12-14T11:59:47Z run 7: 2 app(s) from rockmods,liteapks (limit 2, cap 1.0 GiB, delay 0.0s)
+2026-12-14T11:59:47Z   [liteapks] cisini-stories-girl-life-rpg  (dry run)
+2026-12-14T11:59:48Z     would fetch mirror 1 (direct)  https://download.liteapks.dev/Cisini%20Stories/Cisini-Stories-Girl-Life-RPG-1.98.31-mod.ap
+2026-12-14T11:59:48Z   [liteapks] mushroom-wars-2  (dry run)
+2026-12-14T11:59:49Z     would fetch mirror 1 (direct)  https://download.liteapks.dev/Mushroom%20Wars%202/Mushroom-Wars-2-RTS-Strategy-v2026.5.1-m
+2026-12-14T11:59:49Z done: {"discovered": 35, "resolved": 2, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
