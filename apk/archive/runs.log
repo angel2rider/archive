@@ -649,3 +649,11 @@
 2026-12-14T15:29:27Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0hlbGxfRXN
 2026-12-14T15:29:28Z     would fetch file.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0RpY2Vfb2Z
 2026-12-14T15:29:28Z done: {"discovered": 0, "resolved": 2, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T15:30:24Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:30:24Z run 16: 2 app(s) from androeed (limit 2, cap 2.0 GiB, delay 1.0s, concurrency 2, conns 4)
+2026-12-14T15:30:24Z   source androeed: 2 app(s), 2 lane(s)
+2026-12-14T15:30:24Z   [androeed] hell-escape-42525  (dry run)
+2026-12-14T15:30:25Z   [androeed] dice-of-kalma-dice-roguelike-42527  (dry run)
+2026-12-14T15:30:25Z     would fetch Hell_Escape_1a9ab56558d8e8f6.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0hlbGxfRXN
+2026-12-14T15:30:26Z     would fetch Dice_of_Kalma_2_1_0_f2322ae9bd8b172a.apk  https://p.androeed.io/dl?t=aHR0cHM6Ly9kbC5hbmRyb2VlZC5pby9maWxlcy8yMDI2LzEyLzE0L0RpY2Vfb2Z
+2026-12-14T15:30:26Z done: {"discovered": 0, "resolved": 2, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
