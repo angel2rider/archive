@@ -216,7 +216,10 @@ class AbortRun(RuntimeError):
 
 
 SOURCE_LIMITS = {"an1": 6, "apkvision": 6, "liteapks": 4, "rockmods": 2,
-                 "modyolo": 1, "5play": 6, "androeed": 6}
+                 "modyolo": 1, "5play": 6, "androeed": 3}
+# androeed gets only 3 lanes: one file alone pulled 29.7 MB/s (16 conns),
+# while 6 lanes sustained just ~11 MB/s aggregate over a 20-file batch —
+# beyond a few lanes the origin's per-IP throttle only tightens.
 # rockmods spends ~30 s per counter and yields little; give it a slice so it
 # cannot stretch a whole run (the fast sources finish in ~3 minutes).
 SOURCE_APP_CAP = {"rockmods": 8}

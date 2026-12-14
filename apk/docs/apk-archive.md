@@ -76,12 +76,14 @@ Since then:
   global 256-segment semaphore (`SEG_SEM`)
 
 Per-source ceilings measured 2026-12-14 with per-file timing: the runner link
-is not the bottleneck (uploads reached 267 MB/s on a 1.5 GB file). 5play
-sustained ~110 MB/s aggregate. androeed throttles hard: ~2–3 MB/s per
-connection and only ~30 MB/s aggregate even with 128 Range streams across
-4 lanes, so more connections barely help that source — its queue simply
-drains at origin speed. an1/liteapks/apkvision remain the fast lane
-(~160 MB/s aggregate).
+is not the bottleneck (uploads reached 368 MB/s; median 87 MB/s). 5play
+bursts at ~110 MB/s aggregate. androeed throttles hard per IP: short bursts
+hit ~30 MB/s aggregate, but a sustained 20-file batch at 6 lanes x 12 conns
+managed only 11.3 GB in 1000 s (~11 MB/s, slowest file 1.9 MB/s), while a
+single file alone pulled 29.7 MB/s at 16 conns. More streams do not help
+that source — they tighten the throttle — so androeed runs 3 lanes
+(`SOURCE_LIMITS`) and its queue simply drains at origin speed.
+an1/liteapks/apkvision remain the fast lane (~160 MB/s aggregate).
 
 ## Sources
 
