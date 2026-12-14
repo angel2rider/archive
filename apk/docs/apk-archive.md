@@ -49,7 +49,7 @@ the file is marked `dup` and never uploaded twice.
 | `--delay` | 2 s | sleep between app dispatches |
 | `--concurrency` | 8 | apps processed in parallel |
 | `--conns` | 4 | Range connections per file (1 = single stream) |
-| `--discover-pages` | 2 | listing/sitemap pages crawled |
+| `--discover-pages` | 2 | listing/sitemap pages crawled (androeed: 250 apps per page) |
 | `--max-variants` | 1 | files per app (rockmods = 30 s per variant) |
 | `--max-minutes` | 240 | stop before the runner's 6 h limit |
 | `--max-attempts` | 3 | then the app is parked as failed |
@@ -66,6 +66,13 @@ flight.
 | apkvision | sitemap index → `post-sitemap*.xml` | static anchor | yes |
 | liteapks | `/apps?page=N`, `/games?page=N` | token + referer | yes |
 | modyolo | `/apps/page/N` | direct anchors | **only with a residential proxy** |
+| 5play | `/en/android/apps/page/N` (24/page) | download page -> R2/5playdisk link | yes |
+| androeed | `sitemap-apps-N.xml` (250 apps/page) | `/download?id` -> p.androeed.io token | yes |
+
+5play and androeed are cookie-free and serve Range-capable files. Their
+catalogs are large (5play ~1,080 apps + ~28k games; androeed 22,133 apps),
+so discovery stays on the newest slice: 5play's first listing pages and
+androeed's first 250 sitemap entries per `--discover-pages` unit.
 
 modyolo's file host needs a `cf_clearance` bound to the IP and UA that minted
 it. A runner cannot borrow a workstation cookie (see

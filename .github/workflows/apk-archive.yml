@@ -1,6 +1,6 @@
 name: apk-archive
 
-# Slow, resumable archiving of APKs from the five sources.
+# Slow, resumable archiving of APKs from the configured sources.
 #
 # Binaries never live in git or on the runner: each file is downloaded,
 # verified, uploaded to the Hugging Face bucket (sacreblue/apk by default,

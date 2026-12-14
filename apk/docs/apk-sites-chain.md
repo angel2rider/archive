@@ -197,3 +197,46 @@ per-site readiness so a wall is visible before you spend time resolving.
 | dl.apkvision.org | ~2.7 MB/s (22 Mb/s) |
 
 Stable single-connection; that is the line speed, not a per-site cap.
+
+## 4. 5play.org / androeed.io — static links, no cookies
+
+Both were added to the archiver on 2026-12-14 after the FMHY sweep.
+
+### 5play.org
+
+`robots.txt` is a 404, so there are no crawl rules. Two pages per app:
+
+    GET https://5play.org/en/<id>-<slug>.html                   200
+        -> href="/en/download/<id>-<slug>.html"
+    GET https://5play.org/en/download/<id>-<slug>.html          200
+        -> href="https://<hash>.r2.cloudflarestorage.com/5play/files/
+                 <YYYY-MM>/<name>.apk?X-Amz-..."
+        or href="https://s1.5playdisk.com/<hash>:<YYYYMMDDHH>/files/<name>.apk"
+
+The countdown is cosmetic: the file href is in the static HTML. The
+5playdisk token embeds the hour, so the file must be fetched immediately
+after the download page. Verified: `206` on Range,
+`application/vnd.android.package-archive`.
+
+Discovery is pagination: `/en/android/apps/page/N/` (24 apps per page;
+45 pages of apps, 786 pages of games).
+
+### androeed.io
+
+`robots.txt` only disallows `/login/`, `/pm/`, `/user/`, `/search`,
+`/favorites`, `/lite`. Two pages per app:
+
+    GET https://androeed.io/app/<slug>-<id>                     200
+        -> href="/download?id=<code>"
+    GET https://androeed.io/download?id=<code>                  200
+        -> href="https://p.androeed.io/dl?t=<base64>"
+
+The base64 decodes to
+`https://dl.androeed.io/files/<date>/<name>.apk|<expiry>|<signature>`.
+`p.androeed.io` serves the APK directly (`200`, `Accept-Ranges: bytes`,
+Range `206`), no redirect. Filenames come from the token, so the resolver
+never needs a HEAD request.
+
+Discovery is `https://androeed.io/sitemap.xml` ->
+`sitemap-apps-1.xml` (19,988) + `sitemap-apps-2.xml` (2,145), newest
+first. The archiver takes the first 250 per `--discover-pages` unit.

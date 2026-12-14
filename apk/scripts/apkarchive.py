@@ -39,6 +39,8 @@ Sources
   modyolo    apkdl Modyolo          needs a cf_clearance bound to the runner's
                                     IP. Off by default; --allow-modyolo opts in
                                     and expects MODYOLO_COOKIE.
+  5play      modsdl.files_5play     app -> /en/download page -> R2/5playdisk APK
+  androeed   modsdl.files_androeed  app -> /download?id -> p.androeed.io token APK
 
 CLI
 ---
@@ -85,7 +87,8 @@ HF_BUCKET = os.environ.get("HF_BUCKET", "sacreblue/apk")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-ALL_SOURCES = ["an1", "rockmods", "apkvision", "liteapks", "modyolo"]
+ALL_SOURCES = ["an1", "rockmods", "apkvision", "liteapks", "modyolo",
+               "5play", "androeed"]
 MIN_FREE = 2 * 1024**3
 APK_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 
@@ -212,7 +215,8 @@ class AbortRun(RuntimeError):
     pass
 
 
-SOURCE_LIMITS = {"an1": 4, "apkvision": 4, "liteapks": 4, "rockmods": 2, "modyolo": 1}
+SOURCE_LIMITS = {"an1": 4, "apkvision": 4, "liteapks": 4, "rockmods": 2,
+                 "modyolo": 1, "5play": 3, "androeed": 3}
 SEG_MIN = 4 * 1024**2
 SEG_SEM = threading.Semaphore(32)
 
@@ -342,12 +346,42 @@ def discover_modyolo(pages: int) -> list[dict]:
     return out
 
 
+def discover_5play(pages: int) -> list[dict]:
+    import modsdl
+    out, seen = [], set()
+    for p in range(1, pages + 1):
+        try:
+            for u in modsdl.listing_5play(p):
+                slug = normalize_slug(u)
+                if slug in seen:
+                    continue
+                seen.add(slug)
+                out.append({"source": "5play", "url": u, "slug": slug})
+        except Exception as e:
+            log(f"  discover 5play p{p}: {type(e).__name__}: {e}")
+        time.sleep(0.4)
+    return out
+
+
+def discover_androeed(pages: int) -> list[dict]:
+    import modsdl
+    out = []
+    try:
+        for u in modsdl.listing_androeed(pages):
+            out.append({"source": "androeed", "url": u, "slug": normalize_slug(u)})
+    except Exception as e:
+        log(f"  discover androeed: {type(e).__name__}: {e}")
+    return out
+
+
 DISCOVER = {
     "an1": discover_an1,
     "rockmods": discover_rockmods,
     "apkvision": discover_apkvision,
     "liteapks": discover_liteapks,
     "modyolo": discover_modyolo,
+    "5play": discover_5play,
+    "androeed": discover_androeed,
 }
 
 
@@ -430,10 +464,18 @@ def resolve_apkdl(source: str, url: str, max_variants: int) -> list[dict]:
     return out
 
 
+def resolve_modsdl(source: str, url: str, max_variants: int) -> list[dict]:
+    import modsdl
+    files = modsdl.RESOLVERS[source](url)
+    return files[:max_variants]
+
+
 RESOLVERS = {"an1": resolve_an1, "rockmods": resolve_rockmods,
              "apkvision": lambda u, n: resolve_apkdl("apkvision", u, n),
              "liteapks": lambda u, n: resolve_apkdl("liteapks", u, n),
-             "modyolo": lambda u, n: resolve_apkdl("modyolo", u, n)}
+             "modyolo": lambda u, n: resolve_apkdl("modyolo", u, n),
+             "5play": lambda u, n: resolve_modsdl("5play", u, n),
+             "androeed": lambda u, n: resolve_modsdl("androeed", u, n)}
 
 
 # --------------------------------------------------------------------------
