@@ -149,14 +149,14 @@ jobs:
           {
             echo "## APK archive"
             echo ""
-            echo "```"
+            echo '```'
             python3 apk/scripts/apkarchive.py status || true
-            echo "```"
+            echo '```'
             echo ""
             echo "bucket:"
-            echo "```"
+            echo '```'
             python3 -c "import os;from huggingface_hub import HfApi;i=HfApi(token=os.environ.get('HF_TOKEN') or None).bucket_info(os.environ.get('HF_BUCKET','sacreblue/apk'));print(i.id,'files=',getattr(i,'total_files','?'),'size=',getattr(i,'size',0),'private=',i.private)" || true
-            echo "```"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload run log
