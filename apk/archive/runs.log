@@ -943,3 +943,9 @@
 2026-12-14T16:10:22Z     uploaded -> sacreblue/apk/androeed/2026-12/drive-real-truck-simulator-42478__Drive_Real_Truck_simulator_818d17ed36f1c7b6.apk (2837 MB dl 2.9 MB/s up 368.6 MB/s)
 2026-12-14T16:10:22Z   source androeed done: dl=20 up=20 fail=0 11.3 GB in 1000s
 2026-12-14T16:10:22Z done: {"discovered": 0, "resolved": 40, "downloaded": 40, "uploaded": 40, "failed": 0, "bytes": 15694861844}
+2026-12-14T16:11:35Z   discovered androeed: 250 seen, 0 new
+2026-12-14T16:11:35Z run 27: 1 app(s) from androeed (limit 1, cap 4.0 GiB, delay 0.0s, concurrency 1, conns 16)
+2026-12-14T16:11:35Z   [androeed] shoot-die-repeat-42444  attempt 1
+2026-12-14T16:11:36Z     fetching Shoot_Die_Repeat_ed198a52f78de228_bfcfe7.apk
+2026-12-14T16:11:41Z     uploaded -> sacreblue/apk/androeed/2026-12/shoot-die-repeat-42444__Shoot_Die_Repeat_ed198a52f78de228_bfcfe7.apk (84 MB dl 29.7 MB/s up 36.2 MB/s)
+2026-12-14T16:11:41Z done: {"discovered": 0, "resolved": 1, "downloaded": 1, "uploaded": 1, "failed": 0, "bytes": 84289701}
