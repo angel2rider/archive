@@ -1,6 +1,6 @@
-# Future sources: F-Droid and APKMirror
+# Future sources: survey
 
-Researched 2026-12-14. Neither source is implemented yet.
+Researched 2026-12-14. None of these are implemented yet.
 
 ## F-Droid — ready to add when wanted
 
@@ -54,3 +54,80 @@ Official repo, fully open, no Cloudflare, no cookies, Range supported.
 - Every download needs a chain of `downloadButton → /download/?key=… →
   download.php?id=…&key=…`, with ad/interstitial scripts in between.
 - Verdict: skip. Revisit only with an official API/permission, not scraping.
+
+## FMHY "Modded APKs" sweep (2026-12-14)
+
+Checked every site linked from `fmhy.net/mobile#modded-apks`.
+Verdict key: **add** = plain HTTP, no cookies, direct APK + Range;
+**brittle** = needs JS/countdown/nonce; **out** = robots or CF blocks it.
+
+### Add candidates
+
+#### 5play.org
+
+- **Robots**: `/robots.txt` returns 404 → no restrictions.
+- **Discovery**: category pagination works —
+  `/en/android/apps/page/N/` (45 pages × 24 ≈ 1,080 apps) and
+  `/en/android/games/page/N/` (786 pages × 36 ≈ 28,300 games).
+- **Chain**: app page → `/en/download/<id>-<slug>.html` → the file href is
+  already in the HTML (visually behind a countdown gate, but not JS-gated).
+  Two forms seen:
+  - presigned R2: `https://<hash>.r2.cloudflarestorage.com/5play/files/<yyyy-mm>/<file>.apk?X-Amz-...`
+  - disk: `https://s1.5playdisk.com/<hash>:<YYYYMMDDHH>/files/<file>.apk`
+- **Verified**: `GET Range: bytes=0-1023` → `206`, `application/vnd.android.package-archive`;
+  Minecraft mod file is 926,763,471 B. No Referer/cookie needed.
+- **Notes**: the 5playdisk token embeds an hour stamp, so download right after
+  resolving. Catalog is mostly games; apps-only is the cheaper scope.
+
+#### androeed.io
+
+- **Robots**: `User-agent: *` disallows only `/login/`, `/pm/`, `/user/`,
+  `/search`, `/favorites`, `/lite`. Download paths are allowed.
+- **Discovery**: `https://androeed.io/sitemap.xml` →
+  `sitemap-apps-1.xml` (19,988) + `sitemap-apps-2.xml` (2,145)
+  = **22,133 app URLs**.
+- **Chain**: app page → `/download?id=<code>` → plain
+  `https://p.androeed.io/dl?t=<base64>`; the token decodes to
+  `https://dl.androeed.io/files/<date>/<file>.apk|<expiry>|<sig>`.
+- **Verified**: p.androeed.io returns `200`,
+  `application/vnd.android.package-archive`, `Accept-Ranges: bytes`,
+  `Range` → `206`. No cookie/referer.
+- **Size warning**: 3 samples were 1,051.8 MB, 239.5 MB and one empty
+  content-range; average ≈ 430 MB → **~8.9 TB** for the full catalog.
+  Needs a strict cap or "newest N" policy.
+
+### Brittle (possible, not worth it yet)
+
+- **apksum.com** — robots allows pages but disallows `/ajax` and `/data`;
+  the download is a JS form submit plus a forced ad popup (`otieu.com`).
+- **9mod.com** — download step uses a countdown, base64 `encodedFileData`,
+  `admin-ajax.php` nonce and a Cloudflare script. Browser-grade fragility.
+- **apk4free.net** — robots wide open, but the page has no download href at
+  all (JS-driven); would need a real browser.
+- **androidoyun.club** — robots open, 500+ sitemap chunks, but the sampled
+  posts carry no direct file link. Needs more digging.
+
+### Out
+
+| Site | Reason |
+| --- | --- |
+| apkmirror.com | robots disallows `/wp-content/themes/APKMirror/download.php`; Cloudflare |
+| rexdl.com | Cloudflare "Just a moment" 403 |
+| farsroid.com | "Bot Verification" interstitial (1.7 KB page) |
+| apkpure.com, apkfab.com | Cloudflare 403, incl. robots |
+| apkcombo.com, android-zone.ws | Cloudflare 403 |
+| nsaneforums.com | robots `Disallow: /` + Cloudflare |
+| pdalife.com | robots disallows `/api/getapp/` (the download endpoint) |
+| a2zapk.io | robots disallows `/dlpage/r.php`, `/dl/count.php`, `/r/` |
+| uptodown.com | robots disallows `/dwn/*` and `/dw*` |
+| apkbomb.com | robots disallows `*/download/*` (the actual file URL) |
+| sbenny.com | account required; no direct links in HTML |
+| mobilism, 4pda, platinmods, androidrepublic, release-apk | forums, login |
+
+### Recommendation
+
+Only **5play** and **androeed** match the current pipeline (plain GETs,
+no cookies, Range, robots-clean). Both catalogs are enormous, so queueing
+everything is not realistic: at 40 GiB/run androeed alone is ~220 runs.
+Pick one and seed it with a bounded slice (apps-only for 5play; newest N
+for androeed) before deciding on a full drain.
