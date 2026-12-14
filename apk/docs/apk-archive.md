@@ -80,7 +80,18 @@ it. A runner cannot borrow a workstation cookie (see
 4. Run it: **Actions → apk-archive → Run workflow**, or
    `gh workflow run apk-archive -f sources=apkvision -f limit=3 -f max_gb=2`.
 
+A missing `HF_TOKEN` fails the run before any download (the *Check HF access*
+step), so a misconfigured secret cannot look like a successful empty run.
+
 Schedule is `17 3 * * *` (daily, off-peak minute).
+
+### Targeted CI test
+
+    gh workflow run apk-archive -f sources=apkvision -f only=<slug> -f limit=1 \
+        -f discover_pages=0 -f delay=0 -f dry_run=true
+
+`--only` needs the app to be `new` or `failed`; reset it first if it is already
+done. Drop `dry_run` to exercise download + upload + state commit for real.
 
 ## Local smoke test (uploads for real)
 
