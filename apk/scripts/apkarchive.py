@@ -215,8 +215,12 @@ class AbortRun(RuntimeError):
     pass
 
 
-SOURCE_LIMITS = {"an1": 4, "apkvision": 4, "liteapks": 4, "rockmods": 2,
-                 "modyolo": 1, "5play": 3, "androeed": 3}
+SOURCE_LIMITS = {"an1": 6, "apkvision": 6, "liteapks": 4, "rockmods": 2,
+                 "modyolo": 1, "5play": 6, "androeed": 6}
+# rockmods spends ~30 s per counter and yields little; give it a slice so it
+# cannot stretch a whole run (the fast sources finish in ~3 minutes).
+SOURCE_APP_CAP = {"rockmods": 8}
+SOURCE_MINUTES = {"rockmods": 15}
 SEG_MIN = 4 * 1024**2
 SEG_SEM = threading.Semaphore(32)
 
@@ -490,6 +494,12 @@ class RangeUnsupported(RuntimeError):
     pass
 
 
+class RateLimited(RuntimeError):
+    def __init__(self, wait: int):
+        super().__init__(f"HTTP 429 (retry in {wait}s)")
+        self.wait = wait
+
+
 def _probe_size(url: str, headers: dict, timeout: int = 30) -> int | None:
     """Total size when the server honours Range, else None."""
     try:
@@ -525,6 +535,8 @@ def _fetch_segment(url: str, headers: dict, start: int, end: int, path: Path):
                 try:
                     if r.status_code == 416 and have >= want:
                         return
+                    if r.status_code == 429:
+                        raise RateLimited(min(int(r.headers.get("Retry-After") or 10), 30))
                     if r.status_code == 200:
                         raise RangeUnsupported("server ignored Range")
                     if r.status_code != 206:
@@ -544,6 +556,11 @@ def _fetch_segment(url: str, headers: dict, start: int, end: int, path: Path):
             raise RuntimeError(f"short segment {have}/{want}")
         except RangeUnsupported:
             raise
+        except RateLimited as e:
+            last = e
+            if attempt == 3:
+                break
+            time.sleep(e.wait)
         except Exception as e:
             last = e
             if attempt == 3:
@@ -612,8 +629,16 @@ def download(url: str, dest: Path, referer: str | None = None,
     headers["Accept"] = "*/*"
     if start:
         headers["Range"] = f"bytes={start}-"
-    r = _session().get(url, headers=headers, timeout=timeout, stream=True,
-                       allow_redirects=True)
+    for attempt in (1, 2, 3):
+        r = _session().get(url, headers=headers, timeout=timeout, stream=True,
+                           allow_redirects=True)
+        if r.status_code != 429:
+            break
+        wait = min(int(r.headers.get("Retry-After") or 10), 30)
+        r.close()
+        if attempt == 3:
+            raise RuntimeError("HTTP 429 (gave up)")
+        time.sleep(wait)
     if r.status_code == 416 and start:            # already complete
         r.close()
         return {"bytes": start, "sha256": _sha256(part)}
@@ -710,7 +735,7 @@ def bucket_upload(path: Path, remote_path: str) -> str | None:
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
     api = HfApi(token=token)
     last = None
-    for attempt in (1, 2):
+    for attempt in (1, 2, 3, 4):
         try:
             api.batch_bucket_files(HF_BUCKET, add=[(str(path), remote_path)])
             meta = api.get_bucket_file_metadata(HF_BUCKET, remote_path)
@@ -720,7 +745,10 @@ def bucket_upload(path: Path, remote_path: str) -> str | None:
                     f"{quote(remote_path, safe='/')}")
         except Exception as e:
             last = e
-            time.sleep(3 * attempt)
+            text = str(e)
+            if "401" in text or "Unauthorized" in text or "403" in text:
+                raise RuntimeError(f"bucket upload auth failed: {text[:300]}") from e
+            time.sleep(5 * attempt)
     raise RuntimeError(f"bucket upload failed: {type(last).__name__}: {last}")
 
 
@@ -978,8 +1006,14 @@ def cmd_run(args) -> dict:
         results_lock = threading.Lock()
 
         def run_source(src, rows):
+            cap = SOURCE_APP_CAP.get(src)
+            if cap and len(rows) > cap:
+                log(f"  source {src}: capped to {cap} of {len(rows)} apps this run")
+                rows = rows[:cap]
             limit = max(1, min(SOURCE_LIMITS.get(src, 2), split))
             local = {k: 0 for k in keys}
+            started_src = time.time()
+            src_deadline = started_src + SOURCE_MINUTES.get(src, args.max_minutes) * 60
             log(f"  source {src}: {len(rows)} app(s), {limit} lane(s)")
             pending = {}
             with ThreadPoolExecutor(max_workers=limit, thread_name_prefix=src) as ex:
@@ -996,6 +1030,9 @@ def cmd_run(args) -> dict:
                         if time.time() > deadline:
                             log("time budget reached")
                             stop.set()
+                            break
+                        if time.time() > src_deadline:
+                            log(f"  source {src}: time slice reached")
                             break
                         pending[ex.submit(process_app, row, args.max_variants,
                                           not args.no_upload, args.keep, budget,
@@ -1021,6 +1058,9 @@ def cmd_run(args) -> dict:
                             continue
                         for k in keys:
                             local[k] += got[k]
+            log(f"  source {src} done: dl={local['downloaded']} up={local['uploaded']} "
+                f"fail={local['failed']} {human(local['bytes'])} "
+                f"in {time.time() - started_src:.0f}s")
             with results_lock:
                 results.append(local)
 
@@ -1098,7 +1138,7 @@ def main(argv=None) -> int:
     r.add_argument("--max-variants", type=int, default=1)
     r.add_argument("--max-attempts", type=int, default=3)
     r.add_argument("--delay", type=float, default=2.0)
-    r.add_argument("--concurrency", type=int, default=8,
+    r.add_argument("--concurrency", type=int, default=16,
                    help="apps processed in parallel")
     r.add_argument("--conns", type=int, default=4,
                    help="Range connections per file (1 = single stream)")

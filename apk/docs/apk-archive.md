@@ -47,15 +47,30 @@ the file is marked `dup` and never uploaded twice.
 | `--limit` | 100 | apps per run |
 | `--max-gb` | 30 | hard byte cap per run |
 | `--delay` | 2 s | sleep between app dispatches |
-| `--concurrency` | 8 | apps processed in parallel |
+| `--concurrency` | 16 | apps processed in parallel |
 | `--conns` | 4 | Range connections per file (1 = single stream) |
 | `--discover-pages` | 2 | listing/sitemap pages crawled (androeed: 250 apps per page) |
 | `--max-variants` | 1 | files per app (rockmods = 30 s per variant) |
 | `--max-minutes` | 240 | stop before the runner's 6 h limit |
 | `--max-attempts` | 3 | then the app is parked as failed |
 
-A disk guard aborts the run below 2 GiB free, and only one item is ever in
-flight.
+A disk guard aborts the run below 2 GiB free.
+
+## Throughput
+
+Measured on run 13 (2026-12-14, 4 sources): the fast sources (an1, liteapks,
+apkvision) uploaded **93 files / 22.7 GB in 141 s (~161 MB/s)**. The run then
+spent another 44 minutes on rockmods, which yielded 13 files because every app
+pays its ~30 s counter. That tail, not the network, set the 47-minute wall time.
+
+Since then:
+
+- fast sources get 6 lanes each (`SOURCE_LIMITS`), `--concurrency` defaults to 16
+- rockmods is capped at 8 apps and a 15-minute slice per run
+  (`SOURCE_APP_CAP`, `SOURCE_MINUTES`) so it cannot hold a run open
+- every source logs `source <name> done: dl=… up=… fail=… <bytes> in Ns`
+- 429s honour `Retry-After` in both segmented and single-stream downloads
+- bucket uploads retry 4 times (5/10/15 s) and fail fast on 401/403
 
 ## Sources
 
