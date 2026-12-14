@@ -834,17 +834,19 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
     except Exception as e:
         msg = f"{type(e).__name__}: {e}"[:400]
         log(f"    resolve failed: {msg}")
+        permanent = type(e).__name__ == "EmptyApp"
         with db() as c:
-            c.execute("UPDATE apps SET status='failed', last_error=?, updated_at=? WHERE id=?",
-                      (msg, now(), app_id))
+            c.execute("UPDATE apps SET status='failed', last_error=?, updated_at=?, "
+                      "attempts=CASE WHEN ? THEN ? ELSE attempts END WHERE id=?",
+                      (msg, now(), 1 if permanent else 0, max_attempts, app_id))
             c.commit()
         out["failed"] += 1
         return out
 
     if not variants:
         with db() as c:
-            c.execute("UPDATE apps SET status='failed', last_error='no files', updated_at=? "
-                      "WHERE id=?", (now(), app_id))
+            c.execute("UPDATE apps SET status='failed', attempts=?, last_error='no files', "
+                      "updated_at=? WHERE id=?", (max_attempts, now(), app_id))
             c.commit()
         out["failed"] += 1
         return out
@@ -969,7 +971,14 @@ def cmd_run(args) -> dict:
         totals["discovered"] = d["discovered"]
 
     only = [x.strip() for x in (args.only or "").split(",") if x.strip()]
-    apps = select_apps(sources, args.limit, args.order, args.max_attempts, only)
+    # Split the limit across sources so a fresh backlog in one source cannot
+    # starve the other source in the same run.
+    base, extra = divmod(max(0, args.limit), max(1, len(sources)))
+    apps = []
+    for i, src in enumerate(sources):
+        quota = base + (1 if i < extra else 0)
+        if quota:
+            apps.extend(select_apps([src], quota, args.order, args.max_attempts, only))
     concurrency = max(1, args.concurrency)
     conns = max(1, args.conns)
     log(f"run {rid}: {len(apps)} app(s) from {','.join(sources)} "

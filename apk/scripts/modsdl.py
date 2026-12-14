@@ -42,6 +42,10 @@ from urllib.parse import unquote, urlparse
 
 import apkdl
 
+class EmptyApp(RuntimeError):
+    """The listing exists but has no downloadable files (e.g. Files: 0)."""
+
+
 FIVEPLAY = "https://5play.org"
 ANDROEED = "https://androeed.io"
 ANDROEED_PER_SHARD = 250
@@ -148,14 +152,14 @@ def files_androeed(app_url: str) -> list[dict]:
     html = apkdl.fetch(app_url)
     m = re.search(r'href="((?:https://androeed\.io)?/download\?id=[^"#]+)"', html)
     if not m:
-        raise apkdl.FetchError(f"androeed: no download page on {app_url}")
+        raise EmptyApp(f"androeed: no files on {app_url}")
     download_url = _absolute(ANDROEED, m.group(1))
     html = apkdl.fetch(download_url, referer=app_url)
     m = re.search(r'href="(https://p\.androeed\.io/dl\?t=[^"]+)"', html)
     if not m:
         m = re.search(r'(https://dl\.androeed\.io/files/[^"\s<]+)', html)
     if not m:
-        raise apkdl.FetchError(f"androeed: no file link on {download_url}")
+        raise EmptyApp(f"androeed: no file link on {download_url}")
     url = m.group(1).replace("&amp;", "&")
     name = _androeed_filename(url)
     return [{"label": name, "url": url, "referer": download_url,
