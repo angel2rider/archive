@@ -949,3 +949,300 @@
 2026-12-14T16:11:36Z     fetching Shoot_Die_Repeat_ed198a52f78de228_bfcfe7.apk
 2026-12-14T16:11:41Z     uploaded -> sacreblue/apk/androeed/2026-12/shoot-die-repeat-42444__Shoot_Die_Repeat_ed198a52f78de228_bfcfe7.apk (84 MB dl 29.7 MB/s up 36.2 MB/s)
 2026-12-14T16:11:41Z done: {"discovered": 0, "resolved": 1, "downloaded": 1, "uploaded": 1, "failed": 0, "bytes": 84289701}
+2026-12-14T16:35:10Z   discovered 5play: 24 seen, 0 new
+2026-12-14T16:35:11Z   discovered androeed: 250 seen, 0 new
+2026-12-14T16:35:11Z run 28: 100 app(s) from 5play,androeed (limit 100, cap 40.0 GiB, delay 1.0s, concurrency 16, conns 12)
+2026-12-14T16:35:11Z   source androeed: 50 app(s), 3 lane(s)
+2026-12-14T16:35:11Z   [androeed] gaming-cafe-life-42443  attempt 1
+2026-12-14T16:35:11Z   source 5play: 50 app(s), 6 lane(s)
+2026-12-14T16:35:11Z   [5play] 1011-picsart-photo-studio-mod  attempt 1
+2026-12-14T16:35:12Z     fetching picsart-31.2.5-mod-5play.apk
+2026-12-14T16:35:12Z     fetching Gaming_Cafe_Life_eaf0d91effcffff0.apk
+2026-12-14T16:35:12Z   [androeed] baking-games-cooking-games-42442  attempt 1
+2026-12-14T16:35:12Z   [5play] 427-duolingo  attempt 1
+2026-12-14T16:35:13Z     fetching duolingo-6.107.1-mod-5play.apk
+2026-12-14T16:35:13Z   [androeed] ringdale-idle-village-42439  attempt 1
+2026-12-14T16:35:13Z   [5play] 22116-stash  attempt 1
+2026-12-14T16:35:14Z     fetching Cooking_World_d457d5353329fd7d.apk
+2026-12-14T16:35:14Z     fetching Ringdale_c7f56f94ca0446af.apk
+2026-12-14T16:35:14Z   [5play] 15136-studyge-geography-capitals-flags-countries  attempt 1
+2026-12-14T16:35:14Z     fetching stash-0.9.125-5play.apk
+2026-12-14T16:35:15Z   [5play] 10059-stick-nodes-pro-stickfigure-animator  attempt 1
+2026-12-14T16:35:16Z     fetching studyge-2.7.2-mod-t-5play.apk
+2026-12-14T16:35:16Z     uploaded -> sacreblue/apk/5play/2026-12/1011-picsart-photo-studio-mod__picsart-31.2.5-mod-5play.apk (82 MB dl 64.4 MB/s up 28.4 MB/s)
+2026-12-14T16:35:16Z     fetching stick-nodes-pro-4.3.4-full-t-5play.apk
+2026-12-14T16:35:16Z   [5play] 6379-infinite-painter  attempt 1
+2026-12-14T16:35:17Z     fetching infinite-painter-7.2.12-mod-5play.apk
+2026-12-14T16:35:17Z   [5play] 29-nova-launcher-prime  attempt 1
+2026-12-14T16:35:18Z     uploaded -> sacreblue/apk/5play/2026-12/427-duolingo__duolingo-6.107.1-mod-5play.apk (180 MB dl 132.3 MB/s up 56.6 MB/s)
+2026-12-14T16:35:18Z     fetching nova-launcher-prime-8.9.6-5play.apk
+2026-12-14T16:35:18Z   [5play] 248-smart-launcher  attempt 1
+2026-12-14T16:35:19Z     fetching smart-launcher-6.6-pro-5play.apk
+2026-12-14T16:35:20Z     uploaded -> sacreblue/apk/5play/2026-12/10059-stick-nodes-pro-stickfigure-animator__stick-nodes-pro-4.3.4-full-t-5play.apk (74 MB dl 57.3 MB/s up 30.2 MB/s)
+2026-12-14T16:35:20Z   [5play] 512-officesuite-pro  attempt 1
+2026-12-14T16:35:21Z     fetching mobioffice-16.5.60515-premium-5play.apk
+2026-12-14T16:35:26Z     uploaded -> sacreblue/apk/5play/2026-12/22116-stash__stash-0.9.125-5play.apk (73 MB dl 10.5 MB/s up 17.4 MB/s)
+2026-12-14T16:35:26Z   [5play] 496-365scores-live-scores  attempt 1
+2026-12-14T16:35:26Z     fetching 365scores-pro-15.0.0-subscribed-5play.apk
+2026-12-14T16:35:28Z     uploaded -> sacreblue/apk/5play/2026-12/15136-studyge-geography-capitals-flags-countries__studyge-2.7.2-mod-t-5play.apk (109 MB dl 11.8 MB/s up 38.6 MB/s)
+2026-12-14T16:35:28Z   [5play] 13956-truecaller-mod  attempt 1
+2026-12-14T16:35:28Z     fetching truecaller-26.42.5-premium-5play.apk
+2026-12-14T16:35:32Z     uploaded -> sacreblue/apk/androeed/2026-12/baking-games-cooking-games-42442__Cooking_World_d457d5353329fd7d.apk (165 MB dl 10.8 MB/s up 57.9 MB/s)
+2026-12-14T16:35:32Z   [androeed] kung-fu-animal-fighting-games-42438  attempt 1
+2026-12-14T16:35:32Z     uploaded -> sacreblue/apk/5play/2026-12/13956-truecaller-mod__truecaller-26.42.5-premium-5play.apk (119 MB dl 61.9 MB/s up 58.2 MB/s)
+2026-12-14T16:35:32Z   [5play] 1070-camscanner-pdf-scanner-app-free  attempt 1
+2026-12-14T16:35:32Z     fetching kung_fu_animal_82b07f8025f479bc.apk
+2026-12-14T16:35:33Z     fetching camscanner-7.28.0.2610210000-mod-5play.apk
+2026-12-14T16:35:36Z     uploaded -> sacreblue/apk/androeed/2026-12/ringdale-idle-village-42439__Ringdale_c7f56f94ca0446af.apk (178 MB dl 9.7 MB/s up 49.6 MB/s)
+2026-12-14T16:35:36Z   [androeed] boarding-time-passengers-idle-42437  attempt 1
+2026-12-14T16:35:37Z     uploaded -> sacreblue/apk/androeed/2026-12/gaming-cafe-life-42443__Gaming_Cafe_Life_eaf0d91effcffff0.apk (204 MB dl 9.6 MB/s up 59.3 MB/s)
+2026-12-14T16:35:37Z     fetching Boarding_Time_1_0_9_9911525281427ad7.apk
+2026-12-14T16:35:37Z   [androeed] ultrapool-42436  attempt 1
+2026-12-14T16:35:38Z     uploaded -> sacreblue/apk/5play/2026-12/6379-infinite-painter__infinite-painter-7.2.12-mod-5play.apk (206 MB dl 12.2 MB/s up 57.5 MB/s)
+2026-12-14T16:35:38Z   [5play] 14199-mt-manager  attempt 1
+2026-12-14T16:35:38Z     fetching Ultrapool_v0_17_7_mod_c4a1beffb82a7b9c.apk
+2026-12-14T16:35:38Z     fetching mt-manager-2.26.11-5play.apk
+2026-12-14T16:35:44Z     uploaded -> sacreblue/apk/androeed/2026-12/kung-fu-animal-fighting-games-42438__kung_fu_animal_82b07f8025f479bc.apk (103 MB dl 10.7 MB/s up 41.7 MB/s)
+2026-12-14T16:35:44Z   [androeed] polypine-42435  attempt 1
+2026-12-14T16:35:45Z     fetching PolyPine_v1_3_mod_f5e79ebc443cbb30.apk
+2026-12-14T16:35:58Z     uploaded -> sacreblue/apk/androeed/2026-12/polypine-42435__PolyPine_v1_3_mod_f5e79ebc443cbb30.apk (87 MB dl 9.3 MB/s up 23.1 MB/s)
+2026-12-14T16:35:58Z   [androeed] door-kickers-2-42434  attempt 1
+2026-12-14T16:35:59Z     fetching Door_Kickers_2_v1_14_05_mod_5cdf6c9d10b2d17f.apk
+2026-12-14T16:36:12Z     uploaded -> sacreblue/apk/androeed/2026-12/boarding-time-passengers-idle-42437__Boarding_Time_1_0_9_9911525281427ad7.apk (204 MB dl 8.2 MB/s up 20.5 MB/s)
+2026-12-14T16:36:12Z   [androeed] cut-the-rope-remastered-42431  attempt 1
+2026-12-14T16:36:13Z     fetching Cut_the_Rope_Remastered_v2_8_3_mod_6e2c1fbbea9e3489.apk
+2026-12-14T16:36:44Z     uploaded -> sacreblue/apk/5play/2026-12/29-nova-launcher-prime__nova-launcher-prime-8.9.6-5play.apk (33 MB dl 0.4 MB/s up 15.4 MB/s)
+2026-12-14T16:36:44Z   [5play] 15801-web-video-cast-browser-to-tv-chromecast-roku  attempt 1
+2026-12-14T16:36:44Z     fetching web-video-cast-6.1.0-premium-5play.apk
+2026-12-14T16:36:45Z     uploaded -> sacreblue/apk/androeed/2026-12/ultrapool-42436__Ultrapool_v0_17_7_mod_c4a1beffb82a7b9c.apk (432 MB dl 6.8 MB/s up 141.2 MB/s)
+2026-12-14T16:36:45Z   [androeed] tidy-room-42430  attempt 1
+2026-12-14T16:36:46Z     fetching Tidy-Room_247_modded_0c8d44a4b79af7ad.apk
+2026-12-14T16:37:09Z     uploaded -> sacreblue/apk/5play/2026-12/15801-web-video-cast-browser-to-tv-chromecast-roku__web-video-cast-6.1.0-premium-5play.apk (38 MB dl 1.7 MB/s up 19.9 MB/s)
+2026-12-14T16:37:09Z   [5play] 1442-kodi  attempt 1
+2026-12-14T16:37:10Z     fetching kodi-21.3-5play.apk
+2026-12-14T16:37:41Z     uploaded -> sacreblue/apk/5play/2026-12/248-smart-launcher__smart-launcher-6.6-pro-5play.apk (23 MB dl 0.2 MB/s up 14.2 MB/s)
+2026-12-14T16:37:41Z   [5play] 4957-powerdirector  attempt 1
+2026-12-14T16:37:42Z     fetching powerdirector-16.7.5-mod-5play.apk
+2026-12-14T16:38:02Z     uploaded -> sacreblue/apk/5play/2026-12/496-365scores-live-scores__365scores-pro-15.0.0-subscribed-5play.apk (52 MB dl 0.3 MB/s up 20.4 MB/s)
+2026-12-14T16:38:02Z   [5play] 341-vlc  attempt 1
+2026-12-14T16:38:03Z     fetching vlc-for-android-3.7.2-5play.apk
+2026-12-14T16:38:14Z     uploaded -> sacreblue/apk/5play/2026-12/14199-mt-manager__mt-manager-2.26.11-5play.apk (39 MB dl 0.3 MB/s up 18.2 MB/s)
+2026-12-14T16:38:14Z   [5play] 2340-kinemaster-pro  attempt 1
+2026-12-14T16:38:14Z     uploaded -> sacreblue/apk/androeed/2026-12/tidy-room-42430__Tidy-Room_247_modded_0c8d44a4b79af7ad.apk (356 MB dl 4.2 MB/s up 109.7 MB/s)
+2026-12-14T16:38:14Z   [androeed] space-battle-arena-rts-wars-42427  attempt 1
+2026-12-14T16:38:14Z     fetching kinemaster-8.2.12.37366-gp-patched-5play.apk
+2026-12-14T16:38:15Z     fetching Space_Battle_Arena_2_1_1_8f734176bafdba7b.apk
+2026-12-14T16:38:16Z     uploaded -> sacreblue/apk/5play/2026-12/512-officesuite-pro__mobioffice-16.5.60515-premium-5play.apk (385 MB dl 2.2 MB/s up 123.0 MB/s)
+2026-12-14T16:38:16Z   [5play] 21214-5play-app  attempt 1
+2026-12-14T16:38:16Z     fetching 5play-3.1.0.apk
+2026-12-14T16:38:18Z     uploaded -> sacreblue/apk/5play/2026-12/21214-5play-app__5play-3.1.0.apk (4 MB dl 8.0 MB/s up 3.5 MB/s)
+2026-12-14T16:38:18Z   [5play] 21969-mostbet  attempt 1
+2026-12-14T16:38:18Z     uploaded -> sacreblue/apk/5play/2026-12/2340-kinemaster-pro__kinemaster-8.2.12.37366-gp-patched-5play.apk (153 MB dl 119.7 MB/s up 59.4 MB/s)
+2026-12-14T16:38:18Z     resolve failed: FetchError: 5play: no download page on https://5play.org/en/21969-mostbet.html
+2026-12-14T16:38:19Z   [5play] 15868-fotmob-pro-live-soccer-scores  attempt 1
+2026-12-14T16:38:20Z     fetching fotmob-pro-238.17794.20261012-5play.apk
+2026-12-14T16:38:20Z   [5play] 13790-mimo-learn-coding-in-javascript-python-and-html  attempt 1
+2026-12-14T16:38:21Z     fetching mimo-9.33-premium-5play.apk
+2026-12-14T16:38:21Z     uploaded -> sacreblue/apk/5play/2026-12/4957-powerdirector__powerdirector-16.7.5-mod-5play.apk (236 MB dl 6.6 MB/s up 61.1 MB/s)
+2026-12-14T16:38:21Z   [5play] 15806-librera-pro-ebook-and-pdf-reader-no-ads  attempt 1
+2026-12-14T16:38:22Z     fetching librera-pro-9.6.46-5play.apk
+2026-12-14T16:38:28Z     uploaded -> sacreblue/apk/androeed/2026-12/space-battle-arena-rts-wars-42427__Space_Battle_Arena_2_1_1_8f734176bafdba7b.apk (140 MB dl 14.0 MB/s up 49.7 MB/s)
+2026-12-14T16:38:28Z   [androeed] amaze-42425  attempt 1
+2026-12-14T16:38:29Z     fetching Amaze_4dfd2596c001858e_9e78f3.apk
+2026-12-14T16:38:44Z     uploaded -> sacreblue/apk/5play/2026-12/341-vlc__vlc-for-android-3.7.2-5play.apk (50 MB dl 1.3 MB/s up 23.2 MB/s)
+2026-12-14T16:38:44Z   [5play] 467-moon-reader-pro  attempt 1
+2026-12-14T16:38:44Z     fetching moon-reader-pro-10.8-patched-5play.apk
+2026-12-14T16:39:04Z     uploaded -> sacreblue/apk/5play/2026-12/15806-librera-pro-ebook-and-pdf-reader-no-ads__librera-pro-9.6.46-5play.apk (84 MB dl 2.1 MB/s up 32.8 MB/s)
+2026-12-14T16:39:04Z   [5play] 690-snaptube  attempt 1
+2026-12-14T16:39:05Z     fetching snaptube-7.68.1.76801801-vip-5play.apk
+2026-12-14T16:39:13Z     uploaded -> sacreblue/apk/5play/2026-12/1070-camscanner-pdf-scanner-app-free__camscanner-7.28.0.2610210000-mod-5play.apk (262 MB dl 1.8 MB/s up 3.5 MB/s)
+2026-12-14T16:39:13Z   [5play] 333-solid-explorer-file-manager  attempt 1
+2026-12-14T16:39:14Z     fetching solid-explorer-file-manager-3.6.2-mod-unlocked-5play.apk
+2026-12-14T16:39:46Z     uploaded -> sacreblue/apk/androeed/2026-12/amaze-42425__Amaze_4dfd2596c001858e_9e78f3.apk (209 MB dl 2.8 MB/s up 59.5 MB/s)
+2026-12-14T16:39:46Z   [androeed] ring-sprinkle-farm-42423  attempt 1
+2026-12-14T16:39:46Z     fetching Ring_Sprinkle_Farm_0aee3a37f6639b72.apk
+2026-12-14T16:39:53Z     uploaded -> sacreblue/apk/5play/2026-12/1442-kodi__kodi-21.3-5play.apk (68 MB dl 0.4 MB/s up 40.7 MB/s)
+2026-12-14T16:39:53Z   [5play] 15339-strava-track-running-cycling-amp-swimming-mod  attempt 1
+2026-12-14T16:39:53Z     resolve failed: FetchError: https://5play.org/en/15339-strava-track-running-cycling-amp-swimming-mod.html -> HTTP 403
+2026-12-14T16:39:54Z   [5play] 498-wps-office  attempt 1
+2026-12-14T16:39:54Z     fetching wps-office-26.10.0-premium-5pay.apk
+2026-12-14T16:40:00Z     uploaded -> sacreblue/apk/androeed/2026-12/cut-the-rope-remastered-42431__Cut_the_Rope_Remastered_v2_8_3_mod_6e2c1fbbea9e3489.apk (579 MB dl 2.6 MB/s up 153.7 MB/s)
+2026-12-14T16:40:00Z   [androeed] hexa-crush-42422  attempt 1
+2026-12-14T16:40:01Z     fetching Hexa-Crush_2_2_6-modded_f5f658ee67cc297b.apk
+2026-12-14T16:40:11Z     uploaded -> sacreblue/apk/5play/2026-12/690-snaptube__snaptube-7.68.1.76801801-vip-5play.apk (58 MB dl 0.9 MB/s up 21.9 MB/s)
+2026-12-14T16:40:11Z   [5play] 1492-accuweather-weather-alerts-amp-live-storm-radar  attempt 1
+2026-12-14T16:40:11Z     uploaded -> sacreblue/apk/5play/2026-12/13790-mimo-learn-coding-in-javascript-python-and-html__mimo-9.33-premium-5play.apk (83 MB dl 0.8 MB/s up 29.4 MB/s)
+2026-12-14T16:40:11Z     fetching accuweather-21.2.0-2-google-pro-5play.apk
+2026-12-14T16:40:12Z   [5play] 37-swiftkey-keyboard  attempt 1
+2026-12-14T16:40:12Z     fetching microsoft-swiftkey-keyboard-9.13.17.6-mod-5play.apk
+2026-12-14T16:40:43Z     uploaded -> sacreblue/apk/5play/2026-12/498-wps-office__wps-office-26.10.0-premium-5pay.apk (286 MB dl 6.3 MB/s up 94.3 MB/s)
+2026-12-14T16:40:43Z   [5play] 1016-wallpapers-hd-amp-4k-backgrounds  attempt 1
+2026-12-14T16:40:43Z     fetching 7fon-6.3.72-premium-5play.apk
+2026-12-14T16:41:02Z     uploaded -> sacreblue/apk/androeed/2026-12/ring-sprinkle-farm-42423__Ring_Sprinkle_Farm_0aee3a37f6639b72.apk (101 MB dl 1.4 MB/s up 38.5 MB/s)
+2026-12-14T16:41:02Z   [androeed] boom-castle-tower-defense-td-42416  attempt 1
+2026-12-14T16:41:03Z     fetching Boom_Castle_a05da8f7b6a163b9.apk
+2026-12-14T16:41:14Z     uploaded -> sacreblue/apk/5play/2026-12/1016-wallpapers-hd-amp-4k-backgrounds__7fon-6.3.72-premium-5play.apk (17 MB dl 0.6 MB/s up 9.8 MB/s)
+2026-12-14T16:41:14Z   [5play] 15216-vivacut-pro-video-editor  attempt 1
+2026-12-14T16:41:14Z     fetching vivacut-video-editor-4.5.3-vip-5play.apk
+2026-12-14T16:41:20Z     uploaded -> sacreblue/apk/5play/2026-12/467-moon-reader-pro__moon-reader-pro-10.8-patched-5play.apk (58 MB dl 0.4 MB/s up 26.1 MB/s)
+2026-12-14T16:41:20Z   [5play] 15584-avg-cleaner-junk-cleaner-memory-amp-ram-booster  attempt 1
+2026-12-14T16:41:21Z     fetching avg-cleaner-26.16.1-pro-5play.apk
+2026-12-14T16:41:23Z     uploaded -> sacreblue/apk/5play/2026-12/333-solid-explorer-file-manager__solid-explorer-file-manager-3.6.2-mod-unlocked-5play.apk (47 MB dl 0.4 MB/s up 22.9 MB/s)
+2026-12-14T16:41:23Z   [5play] 166-camera-zoom-fx  attempt 1
+2026-12-14T16:41:23Z     fetching camera-zoom-fx-premium-7.0.4-patched-5play.apk
+2026-12-14T16:41:25Z     uploaded -> sacreblue/apk/androeed/2026-12/hexa-crush-42422__Hexa-Crush_2_2_6-modded_f5f658ee67cc297b.apk (216 MB dl 2.7 MB/s up 65.5 MB/s)
+2026-12-14T16:41:25Z   [androeed] pixel-blast-robot-shooter-42415  attempt 1
+2026-12-14T16:41:26Z     fetching PixelBlast_2_2_1_9da6431d1936dcfc.apk
+2026-12-14T16:41:34Z     uploaded -> sacreblue/apk/androeed/2026-12/boom-castle-tower-defense-td-42416__Boom_Castle_a05da8f7b6a163b9.apk (396 MB dl 14.6 MB/s up 106.7 MB/s)
+2026-12-14T16:41:34Z   [androeed] mr-bean-special-delivery-42414  attempt 1
+2026-12-14T16:41:34Z     fetching Special_Delivery_9061b2b390999224.apk
+2026-12-14T16:41:48Z     uploaded -> sacreblue/apk/5play/2026-12/166-camera-zoom-fx__camera-zoom-fx-premium-7.0.4-patched-5play.apk (6 MB dl 0.3 MB/s up 5.2 MB/s)
+2026-12-14T16:41:48Z   [5play] 1173-ccleaner  attempt 1
+2026-12-14T16:41:48Z     fetching ccleaner-pro-26.16.1-5play.apk
+2026-12-14T16:41:51Z     uploaded -> sacreblue/apk/5play/2026-12/15868-fotmob-pro-live-soccer-scores__fotmob-pro-238.17794.20261012-5play.apk (30 MB dl 0.1 MB/s up 11.6 MB/s)
+2026-12-14T16:41:51Z   [5play] 13789-easy-notes-notepad-notebook-free-notes-app  attempt 1
+2026-12-14T16:41:52Z     fetching easy-notes-1.3.62.0914-vip-mod-5play.apk
+2026-12-14T16:41:55Z     uploaded -> sacreblue/apk/androeed/2026-12/pixel-blast-robot-shooter-42415__PixelBlast_2_2_1_9da6431d1936dcfc.apk (131 MB dl 5.1 MB/s up 45.0 MB/s)
+2026-12-14T16:41:55Z   [androeed] idle-oil-well-42413  attempt 1
+2026-12-14T16:41:55Z     uploaded -> sacreblue/apk/androeed/2026-12/mr-bean-special-delivery-42414__Special_Delivery_9061b2b390999224.apk (143 MB dl 8.0 MB/s up 49.8 MB/s)
+2026-12-14T16:41:56Z     fetching Idle_Oil_Well_fbd0101f9eb84e5e.apk
+2026-12-14T16:41:56Z   [androeed] horde-rush-42412  attempt 1
+2026-12-14T16:41:56Z     fetching Horde_Rush_3_ddd72e0cdd520f62.apk
+2026-12-14T16:42:12Z     uploaded -> sacreblue/apk/androeed/2026-12/horde-rush-42412__Horde_Rush_3_ddd72e0cdd520f62.apk (82 MB dl 6.3 MB/s up 30.7 MB/s)
+2026-12-14T16:42:12Z   [androeed] tdz-arrival-stalker-game-42410  attempt 1
+2026-12-14T16:42:12Z     uploaded -> sacreblue/apk/androeed/2026-12/idle-oil-well-42413__Idle_Oil_Well_fbd0101f9eb84e5e.apk (80 MB dl 6.1 MB/s up 23.2 MB/s)
+2026-12-14T16:42:13Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/tdz-arrival-stalker-game-42410
+2026-12-14T16:42:13Z   [androeed] 5-nights-at-timas-42409  attempt 1
+2026-12-14T16:42:14Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/5-nights-at-timas-42409
+2026-12-14T16:42:14Z   [androeed] pie-game-99-nights-with-squid-42408  attempt 1
+2026-12-14T16:42:15Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/pie-game-99-nights-with-squid-42408
+2026-12-14T16:42:15Z   [androeed] 5-nights-at-timas-3-city-42407  attempt 1
+2026-12-14T16:42:16Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/5-nights-at-timas-3-city-42407
+2026-12-14T16:42:16Z   [androeed] escape-from-tima-42406  attempt 1
+2026-12-14T16:42:17Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/escape-from-tima-42406
+2026-12-14T16:42:17Z   [androeed] scarland-horror-quest-42405  attempt 1
+2026-12-14T16:42:17Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/scarland-horror-quest-42405
+2026-12-14T16:42:18Z   [androeed] 5-nights-at-tima-2-village-42404  attempt 1
+2026-12-14T16:42:18Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/5-nights-at-tima-2-village-42404
+2026-12-14T16:42:19Z   [androeed] 5-nights-at-beaver-v20-42403  attempt 1
+2026-12-14T16:42:20Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/5-nights-at-beaver-v20-42403
+2026-12-14T16:42:20Z   [androeed] crowd-express-boarding-puzzle-42399  attempt 1
+2026-12-14T16:42:21Z     fetching Crowd_Express_4_16_0_4b13f4ae15025eca.apk
+2026-12-14T16:42:21Z   [androeed] accubattery-42398  attempt 1
+2026-12-14T16:42:22Z     fetching AccuBattery_2_1_8_mod_v2_24e99dd75606040f.apk
+2026-12-14T16:42:28Z     uploaded -> sacreblue/apk/5play/2026-12/13789-easy-notes-notepad-notebook-free-notes-app__easy-notes-1.3.62.0914-vip-mod-5play.apk (63 MB dl 1.9 MB/s up 25.3 MB/s)
+2026-12-14T16:42:28Z   [5play] 15795-enpass-password-manager  attempt 1
+2026-12-14T16:42:28Z     fetching enpass-6.11.26.1326-premium-5play.apk
+2026-12-14T16:42:29Z     uploaded -> sacreblue/apk/androeed/2026-12/accubattery-42398__AccuBattery_2_1_8_mod_v2_24e99dd75606040f.apk (20 MB dl 3.6 MB/s up 11.9 MB/s)
+2026-12-14T16:42:29Z   [androeed] gangster-miami-rp-grand-city-42397  attempt 1
+2026-12-14T16:42:30Z     fetching Gangster-Miami-RP-Grand-City_1_2_2_mod_9367d42ecdde9f73.apk
+2026-12-14T16:42:42Z     uploaded -> sacreblue/apk/androeed/2026-12/crowd-express-boarding-puzzle-42399__Crowd_Express_4_16_0_4b13f4ae15025eca.apk (236 MB dl 13.0 MB/s up 76.5 MB/s)
+2026-12-14T16:42:42Z   [androeed] incy-42396  attempt 1
+2026-12-14T16:42:43Z     fetching Incy_1_57d4bf594a6b7551.apk
+2026-12-14T16:42:54Z     uploaded -> sacreblue/apk/androeed/2026-12/incy-42396__Incy_1_57d4bf594a6b7551.apk (65 MB dl 7.5 MB/s up 25.6 MB/s)
+2026-12-14T16:42:54Z   [androeed] 3d-bolt-master-screw-master-42394  attempt 1
+2026-12-14T16:42:55Z     fetching 3D-Bolt-Master-Screw-Master_1_5_0_mod_e1fb4ac0a4a535e0.apk
+2026-12-14T16:43:06Z     uploaded -> sacreblue/apk/androeed/2026-12/gangster-miami-rp-grand-city-42397__Gangster-Miami-RP-Grand-City_1_2_2_mod_9367d42ecdde9f73.apk (210 MB dl 6.4 MB/s up 60.2 MB/s)
+2026-12-14T16:43:06Z   [androeed] murderhill-42393  attempt 1
+2026-12-14T16:43:07Z     fetching com_murder_hill_1_0_5f-mod-apkaward_com_1_cc729176b4c823cd.apk
+2026-12-14T16:43:23Z     uploaded -> sacreblue/apk/androeed/2026-12/3d-bolt-master-screw-master-42394__3D-Bolt-Master-Screw-Master_1_5_0_mod_e1fb4ac0a4a535e0.apk (269 MB dl 10.6 MB/s up 79.6 MB/s)
+2026-12-14T16:43:23Z   [androeed] mars-survivor-42392  attempt 1
+2026-12-14T16:43:24Z     fetching mars_survivor_1_2_22_202611051543_appda_ru_2384ff33f721a559.apk
+2026-12-14T16:43:25Z     uploaded -> sacreblue/apk/5play/2026-12/37-swiftkey-keyboard__microsoft-swiftkey-keyboard-9.13.17.6-mod-5play.apk (68 MB dl 0.4 MB/s up 29.7 MB/s)
+2026-12-14T16:43:25Z   [5play] 13734-video-editor-amp-video-maker-inshot  attempt 1
+2026-12-14T16:43:26Z     fetching inshot-2.241.1553-premium-5play.apk
+2026-12-14T16:43:29Z     uploaded -> sacreblue/apk/5play/2026-12/1492-accuweather-weather-alerts-amp-live-storm-radar__accuweather-21.2.0-2-google-pro-5play.apk (19 MB dl 0.1 MB/s up 11.8 MB/s)
+2026-12-14T16:43:29Z   [5play] 1149-lifesum-diet-plan-macro-calculator-amp-food-diary  attempt 1
+2026-12-14T16:43:29Z     fetching lifesum-20.11.1-premium-5play.apk
+2026-12-14T16:43:29Z     uploaded -> sacreblue/apk/5play/2026-12/1173-ccleaner__ccleaner-pro-26.16.1-5play.apk (54 MB dl 0.5 MB/s up 25.1 MB/s)
+2026-12-14T16:43:30Z   [5play] 11253-macrodroid-device-automation  attempt 1
+2026-12-14T16:43:30Z     fetching macrodroid-6.0.11-pro-5play.apk
+2026-12-14T16:43:37Z     uploaded -> sacreblue/apk/5play/2026-12/13734-video-editor-amp-video-maker-inshot__inshot-2.241.1553-premium-5play.apk (91 MB dl 11.7 MB/s up 28.8 MB/s)
+2026-12-14T16:43:37Z   [5play] 21911-obdeleven  attempt 1
+2026-12-14T16:43:38Z     fetching obdeleven-pro-0.107.1-mod-5play.apk
+2026-12-14T16:43:42Z     uploaded -> sacreblue/apk/androeed/2026-12/murderhill-42393__com_murder_hill_1_0_5f-mod-apkaward_com_1_cc729176b4c823cd.apk (295 MB dl 9.5 MB/s up 86.7 MB/s)
+2026-12-14T16:43:42Z   [androeed] turret-defense-king-42389  attempt 1
+2026-12-14T16:43:42Z     fetching Turret_Defense_King_13e6cd0e89746df8.apk
+2026-12-14T16:44:04Z     uploaded -> sacreblue/apk/androeed/2026-12/turret-defense-king-42389__Turret_Defense_King_13e6cd0e89746df8.apk (215 MB dl 11.6 MB/s up 66.7 MB/s)
+2026-12-14T16:44:04Z   [androeed] letsvpn-42388  attempt 1
+2026-12-14T16:44:05Z     fetching LetsVPN-latest_4228f195ae1ff3a2.apk
+2026-12-14T16:44:10Z     uploaded -> sacreblue/apk/androeed/2026-12/mars-survivor-42392__mars_survivor_1_2_22_202611051543_appda_ru_2384ff33f721a559.apk (307 MB dl 7.4 MB/s up 71.7 MB/s)
+2026-12-14T16:44:10Z   [androeed] parallel-experiment-42386  attempt 1
+2026-12-14T16:44:10Z     fetching Parallel_Experiment_v2_1_0_mod_739d2defb992fe0b.apk
+2026-12-14T16:44:17Z     uploaded -> sacreblue/apk/androeed/2026-12/letsvpn-42388__LetsVPN-latest_4228f195ae1ff3a2.apk (31 MB dl 3.0 MB/s up 15.9 MB/s)
+2026-12-14T16:44:17Z   [androeed] inside-42385  attempt 1
+2026-12-14T16:44:18Z     fetching INSIDE_v1_0_239988_mod_563f96b748f35dd6.apk
+2026-12-14T16:44:48Z     uploaded -> sacreblue/apk/5play/2026-12/11253-macrodroid-device-automation__macrodroid-6.0.11-pro-5play.apk (74 MB dl 1.0 MB/s up 29.0 MB/s)
+2026-12-14T16:44:48Z   [5play] 11669-photo-editor  attempt 1
+2026-12-14T16:44:48Z     fetching photo-editor-14.2-mod-5play.apk
+2026-12-14T16:44:53Z     uploaded -> sacreblue/apk/5play/2026-12/11669-photo-editor__photo-editor-14.2-mod-5play.apk (7 MB dl 2.1 MB/s up 5.4 MB/s)
+2026-12-14T16:44:53Z   [5play] 21945-osmand  attempt 1
+2026-12-14T16:44:53Z     fetching osmand-5.4.10-live-paid-unlocked-5play.apk
+2026-12-14T16:45:06Z     uploaded -> sacreblue/apk/5play/2026-12/15216-vivacut-pro-video-editor__vivacut-video-editor-4.5.3-vip-5play.apk (194 MB dl 0.8 MB/s up 68.1 MB/s)
+2026-12-14T16:45:06Z   [5play] 11609-photo-lab-pro-picture-editor-effects-blur-art  attempt 1
+2026-12-14T16:45:07Z     fetching photo-lab-pro-picture-editor-3.13.121-5play.apk
+2026-12-14T16:45:09Z     uploaded -> sacreblue/apk/5play/2026-12/15795-enpass-password-manager__enpass-6.11.26.1326-premium-5play.apk (129 MB dl 0.8 MB/s up 48.9 MB/s)
+2026-12-14T16:45:09Z   [5play] 1547-podcast-addict  attempt 1
+2026-12-14T16:45:10Z     fetching podcast-addict-2026.12-donate-5play.apk
+2026-12-14T16:45:11Z     uploaded -> sacreblue/apk/5play/2026-12/15584-avg-cleaner-junk-cleaner-memory-amp-ram-booster__avg-cleaner-26.16.1-pro-5play.apk (53 MB dl 0.2 MB/s up 28.7 MB/s)
+2026-12-14T16:45:11Z   [5play] 1115-learn-languages-rosetta-stone  attempt 1
+2026-12-14T16:45:12Z     fetching rosetta-stone-9.2.3-premium-5play.apk
+2026-12-14T16:45:22Z     uploaded -> sacreblue/apk/5play/2026-12/21911-obdeleven__obdeleven-pro-0.107.1-mod-5play.apk (63 MB dl 0.6 MB/s up 21.5 MB/s)
+2026-12-14T16:45:22Z   [5play] 213-shazam-encore  attempt 1
+2026-12-14T16:45:23Z     fetching shazam-encore-16.62.1-261006-mod-5play.apk
+2026-12-14T16:45:45Z     uploaded -> sacreblue/apk/androeed/2026-12/door-kickers-2-42434__Door_Kickers_2_v1_14_05_mod_5cdf6c9d10b2d17f.apk (1134 MB dl 2.0 MB/s up 179.0 MB/s)
+2026-12-14T16:45:45Z   [androeed] tomato-vpn-vpn-proxy-42383  attempt 1
+2026-12-14T16:45:46Z     fetching VPN_Tomato_v2_88_32_AdFree_3f5a9721074b7929.apk
+2026-12-14T16:45:51Z     uploaded -> sacreblue/apk/androeed/2026-12/tomato-vpn-vpn-proxy-42383__VPN_Tomato_v2_88_32_AdFree_3f5a9721074b7929.apk (33 MB dl 11.1 MB/s up 16.1 MB/s)
+2026-12-14T16:45:51Z   [androeed] escape-from-chungachanga-42381  attempt 1
+2026-12-14T16:45:52Z     fetching ChungaChanga_Shrek_Mod_044de966eeffc37a.apk
+2026-12-14T16:46:03Z     uploaded -> sacreblue/apk/5play/2026-12/213-shazam-encore__shazam-encore-16.62.1-261006-mod-5play.apk (51 MB dl 1.3 MB/s up 23.7 MB/s)
+2026-12-14T16:46:03Z   [5play] 18882-smart-audiobook-player  attempt 1
+2026-12-14T16:46:04Z     fetching smart-audiobook-player-11.9.0-full-5play.apk
+2026-12-14T16:46:12Z     uploaded -> sacreblue/apk/5play/2026-12/1149-lifesum-diet-plan-macro-calculator-amp-food-diary__lifesum-20.11.1-premium-5play.apk (126 MB dl 0.8 MB/s up 43.4 MB/s)
+2026-12-14T16:46:12Z   [5play] 2315-soundcloud  attempt 1
+2026-12-14T16:46:13Z     fetching soundcloud-2026.09.30-premium-5play.apk
+2026-12-14T16:46:30Z     uploaded -> sacreblue/apk/5play/2026-12/21945-osmand__osmand-5.4.10-live-paid-unlocked-5play.apk (391 MB dl 4.2 MB/s up 126.5 MB/s)
+2026-12-14T16:46:30Z   [5play] 15800-textra-sms  attempt 1
+2026-12-14T16:46:31Z     fetching textra-sms-4.87-premium-5play.apk
+2026-12-14T16:46:48Z     uploaded -> sacreblue/apk/5play/2026-12/2315-soundcloud__soundcloud-2026.09.30-premium-5play.apk (59 MB dl 1.8 MB/s up 22.7 MB/s)
+2026-12-14T16:46:57Z     uploaded -> sacreblue/apk/5play/2026-12/11609-photo-lab-pro-picture-editor-effects-blur-art__photo-lab-pro-picture-editor-3.13.121-5play.apk (46 MB dl 0.4 MB/s up 19.8 MB/s)
+2026-12-14T16:47:13Z     uploaded -> sacreblue/apk/5play/2026-12/15800-textra-sms__textra-sms-4.87-premium-5play.apk (86 MB dl 2.2 MB/s up 36.1 MB/s)
+2026-12-14T16:47:20Z     uploaded -> sacreblue/apk/5play/2026-12/18882-smart-audiobook-player__smart-audiobook-player-11.9.0-full-5play.apk (12 MB dl 0.2 MB/s up 9.6 MB/s)
+2026-12-14T16:47:35Z     uploaded -> sacreblue/apk/androeed/2026-12/escape-from-chungachanga-42381__ChungaChanga_Shrek_Mod_044de966eeffc37a.apk (287 MB dl 2.9 MB/s up 88.5 MB/s)
+2026-12-14T16:47:35Z   [androeed] absolum-42379  attempt 1
+2026-12-14T16:47:37Z     fetching Absolum_v1_0_163_mod_c529d61b811204ff.apk
+2026-12-14T16:47:52Z     uploaded -> sacreblue/apk/5play/2026-12/1547-podcast-addict__podcast-addict-2026.12-donate-5play.apk (25 MB dl 0.2 MB/s up 15.3 MB/s)
+2026-12-14T16:48:14Z     uploaded -> sacreblue/apk/5play/2026-12/1115-learn-languages-rosetta-stone__rosetta-stone-9.2.3-premium-5play.apk (297 MB dl 1.7 MB/s up 94.2 MB/s)
+2026-12-14T16:48:14Z   source 5play done: dl=48 up=48 fail=2 4.4 GB in 783s
+2026-12-14T17:01:25Z     uploaded -> sacreblue/apk/androeed/2026-12/parallel-experiment-42386__Parallel_Experiment_v2_1_0_mod_739d2defb992fe0b.apk (1361 MB dl 1.3 MB/s up 228.8 MB/s)
+2026-12-14T17:01:26Z   [androeed] deep-rock-galactic-survivor-42378  attempt 1
+2026-12-14T17:01:27Z     fetching DRG_Survivor_v1_2_18_mod_1796f6198aa5ba78.apk
+2026-12-14T17:02:36Z     uploaded -> sacreblue/apk/androeed/2026-12/deep-rock-galactic-survivor-42378__DRG_Survivor_v1_2_18_mod_1796f6198aa5ba78.apk (536 MB dl 8.2 MB/s up 146.6 MB/s)
+2026-12-14T17:02:36Z   [androeed] car-driving-multiplayer-42374  attempt 1
+2026-12-14T17:02:36Z     fetching Car_Driving_Multiplayer_f0966036190d8b9b.apk
+2026-12-14T17:04:22Z     uploaded -> sacreblue/apk/androeed/2026-12/absolum-42379__Absolum_v1_0_163_mod_c529d61b811204ff.apk (945 MB dl 0.9 MB/s up 196.8 MB/s)
+2026-12-14T17:04:22Z   [androeed] lumberjack-simulator-3d-42373  attempt 1
+2026-12-14T17:04:23Z     fetching Lumberjack_Simulator_3D_269338c09ef7c5d2.apk
+2026-12-14T17:04:54Z     uploaded -> sacreblue/apk/androeed/2026-12/lumberjack-simulator-3d-42373__Lumberjack_Simulator_3D_269338c09ef7c5d2.apk (358 MB dl 13.2 MB/s up 96.8 MB/s)
+2026-12-14T17:04:54Z   [androeed] drift-ride-2-traffic-racing-42372  attempt 1
+2026-12-14T17:04:54Z     fetching Drift_Ride_2_c9a0d48a75fa19fd.apk
+2026-12-14T17:06:42Z     uploaded -> sacreblue/apk/androeed/2026-12/inside-42385__INSIDE_v1_0_239988_mod_563f96b748f35dd6.apk (1789 MB dl 1.3 MB/s up 236.8 MB/s)
+2026-12-14T17:06:42Z   [androeed] trampwall-42369  attempt 1
+2026-12-14T17:06:43Z     fetching Trampwall_1_12_0_6d6c783546f8010e.apk
+2026-12-14T17:07:00Z     uploaded -> sacreblue/apk/androeed/2026-12/trampwall-42369__Trampwall_1_12_0_6d6c783546f8010e.apk (127 MB dl 9.9 MB/s up 37.8 MB/s)
+2026-12-14T17:07:00Z   [androeed] color-by-numbercoloring-games-42368  attempt 1
+2026-12-14T17:07:00Z     fetching Color_by_Number_mod_f26b3e87926f3011.apk
+2026-12-14T17:07:14Z     uploaded -> sacreblue/apk/androeed/2026-12/color-by-numbercoloring-games-42368__Color_by_Number_mod_f26b3e87926f3011.apk (77 MB dl 6.9 MB/s up 30.4 MB/s)
+2026-12-14T17:07:14Z   [androeed] chaos-drink-sort-water-puzzle-42363  attempt 1
+2026-12-14T17:07:15Z     fetching Drink_Sort_3_31_0_1dbc0f5dc27dc42b.apk
+2026-12-14T17:07:46Z     uploaded -> sacreblue/apk/androeed/2026-12/chaos-drink-sort-water-puzzle-42363__Drink_Sort_3_31_0_1dbc0f5dc27dc42b.apk (210 MB dl 7.4 MB/s up 62.6 MB/s)
+2026-12-14T17:07:46Z   [androeed] flywings-2026-flight-simulator-42362  attempt 1
+2026-12-14T17:07:47Z     fetching Flywings_2026_bf0fdfccbede401d.apk
+2026-12-14T17:13:01Z     uploaded -> sacreblue/apk/androeed/2026-12/car-driving-multiplayer-42374__Car_Driving_Multiplayer_f0966036190d8b9b.apk (1741 MB dl 2.8 MB/s up 226.9 MB/s)
+2026-12-14T17:13:02Z   [androeed] 5-nights-at-tima-4-school-42361  attempt 1
+2026-12-14T17:13:02Z     resolve failed: EmptyApp: androeed: no files on https://androeed.io/app/5-nights-at-tima-4-school-42361
+2026-12-14T17:25:14Z     file failed: HTTPError: Failed to perform, curl: (92) HTTP/2 stream 1 reset by server (error 0x2 INTERNAL_ERROR). See https://curl.se/libcurl/c/libcurl-errors.html first for more details.
+2026-12-14T18:12:38Z     uploaded -> sacreblue/apk/androeed/2026-12/flywings-2026-flight-simulator-42362__Flywings_2026_bf0fdfccbede401d.apk (3212 MB dl 0.8 MB/s up 46.2 MB/s)
+2026-12-14T18:12:39Z   source androeed done: dl=40 up=40 fail=10 16.1 GB in 5847s
+2026-12-14T18:12:39Z done: {"discovered": 0, "resolved": 89, "downloaded": 88, "uploaded": 88, "failed": 12, "bytes": 22030122455}
