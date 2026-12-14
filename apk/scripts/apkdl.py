@@ -66,6 +66,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from dataclasses import dataclass, field, asdict
 from urllib.parse import quote, unquote, urlparse
@@ -90,16 +91,18 @@ class NeedsClearance(FetchError):
     """A host wants a browser-minted cookie we do not have."""
 
 
-_SESSION = None
+_LOCAL = threading.local()
 _COOKIES: dict[str, str] = {}
 _UA_OVERRIDE: str | None = None
 
 
 def session():
-    global _SESSION
-    if _SESSION is None:
-        _SESSION = cffi.Session(impersonate=IMPERSONATE)
-    return _SESSION
+    """One curl_cffi session per thread: sessions are not thread-safe."""
+    s = getattr(_LOCAL, "session", None)
+    if s is None:
+        s = cffi.Session(impersonate=IMPERSONATE)
+        _LOCAL.session = s
+    return s
 
 
 def parse_cookie_string(s: str) -> dict[str, str]:

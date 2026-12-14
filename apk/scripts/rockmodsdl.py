@@ -521,7 +521,9 @@ class Zinc:
             cfg = self.config(html) or cfg
 
         if "btn-download" not in html and not self.config(html):
-            raise FetchError("stage 5: final page not reached (no download button)")
+            snippet = _text(html)[:300].replace("\n", " ")
+            raise FetchError(f"stage 5: final page not reached (no download button) "
+                             f"[HTTP {st}, {len(html)} B] {snippet}")
 
         # 6 - generate
         cfg = self.config(html) or cfg

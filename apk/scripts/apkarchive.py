@@ -60,7 +60,10 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -79,6 +82,7 @@ STATE = ROOT / "archive" / "state.db"
 WORK = ROOT / "archive" / "work"
 LOG = ROOT / "archive" / "runs.log"
 HF_BUCKET = os.environ.get("HF_BUCKET", "sacreblue/apk")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 ALL_SOURCES = ["an1", "rockmods", "apkvision", "liteapks", "modyolo"]
@@ -137,15 +141,80 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 
+_INIT_LOCK = threading.Lock()
+_INIT_DONE = False
+
+
+def _init_state():
+    """Create/upgrade the schema once, before any worker opens a connection."""
+    global _INIT_DONE
+    if _INIT_DONE:
+        return
+    with _INIT_LOCK:
+        if _INIT_DONE:
+            return
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        c = sqlite3.connect(STATE, timeout=60)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("PRAGMA synchronous=NORMAL")
+        c.executescript(SCHEMA)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(files)")}
+        if "referer" not in cols:
+            c.execute("ALTER TABLE files ADD COLUMN referer TEXT")
+        c.commit()
+        c.close()
+        _INIT_DONE = True
+
+
+@contextmanager
 def db():
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(STATE, timeout=30)
+    """A short-lived connection per operation, safe to use from worker threads."""
+    _init_state()
+    c = sqlite3.connect(STATE, timeout=60)
     c.row_factory = sqlite3.Row
-    c.executescript(SCHEMA)
-    cols = {r[1] for r in c.execute("PRAGMA table_info(files)")}
-    if "referer" not in cols:
-        c.execute("ALTER TABLE files ADD COLUMN referer TEXT")
-    return c
+    c.execute("PRAGMA busy_timeout=60000")
+    try:
+        yield c
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def checkpoint():
+    """Fold the WAL back into state.db so the file CI commits is complete."""
+    with db() as c:
+        c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+class Budget:
+    """Thread-safe byte budget shared by all workers."""
+
+    def __init__(self, cap: int):
+        self.cap = cap
+        self.used = 0
+        self.lock = threading.Lock()
+
+    def remaining(self) -> int:
+        with self.lock:
+            return max(0, self.cap - self.used)
+
+    def add(self, n: int) -> int:
+        with self.lock:
+            self.used += n
+            return self.used
+
+
+class AbortRun(RuntimeError):
+    pass
+
+
+SOURCE_LIMITS = {"an1": 4, "apkvision": 4, "liteapks": 4, "rockmods": 2, "modyolo": 1}
+SEG_MIN = 4 * 1024**2
+SEG_SEM = threading.Semaphore(32)
 
 
 def now() -> int:
@@ -375,9 +444,124 @@ def _session():
     return apkdl.session()
 
 
+class RangeUnsupported(RuntimeError):
+    pass
+
+
+def _probe_size(url: str, headers: dict, timeout: int = 30) -> int | None:
+    """Total size when the server honours Range, else None."""
+    try:
+        r = _session().get(url, headers={**headers, "Range": "bytes=0-0"},
+                           timeout=timeout, stream=True, allow_redirects=True)
+    except Exception:
+        return None
+    try:
+        if r.status_code != 206:
+            return None
+        cr = r.headers.get("Content-Range", "")
+        if "/" not in cr:
+            return None
+        total = cr.rsplit("/", 1)[-1]
+        return int(total) if total.isdigit() else None
+    finally:
+        r.close()
+
+
+def _fetch_segment(url: str, headers: dict, start: int, end: int, path: Path):
+    want = end - start + 1
+    have = path.stat().st_size if path.exists() else 0
+    if have >= want:
+        return
+    last = None
+    for attempt in range(1, 4):
+        try:
+            h = dict(headers)
+            h["Range"] = f"bytes={start + have}-{end}"
+            with SEG_SEM:
+                r = _session().get(url, headers=h, timeout=600, stream=True,
+                                   allow_redirects=True)
+                try:
+                    if r.status_code == 416 and have >= want:
+                        return
+                    if r.status_code == 200:
+                        raise RangeUnsupported("server ignored Range")
+                    if r.status_code != 206:
+                        raise RuntimeError(f"HTTP {r.status_code}")
+                    with path.open("ab") as f:
+                        for chunk in r.iter_content(1 << 20):
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                            have += len(chunk)
+                            if have >= want:
+                                break
+                finally:
+                    r.close()
+            if have >= want:
+                return
+            raise RuntimeError(f"short segment {have}/{want}")
+        except RangeUnsupported:
+            raise
+        except Exception as e:
+            last = e
+            if attempt == 3:
+                break
+            time.sleep(2 * attempt)
+    raise RuntimeError(f"segment failed: {last}")
+
+
+def _download_segmented(url: str, dest: Path, referer: str | None,
+                        conns: int, timeout: int = 600) -> dict | None:
+    """Parallel Range download. None when the file/source is unsuitable."""
+    import apkdl
+    headers = apkdl._headers(referer, url)
+    headers["Accept"] = "*/*"
+    total = _probe_size(url, headers)
+    if not total or total < SEG_MIN or conns < 2:
+        return None
+    n = max(2, min(conns, total // (2 * 1024**2)))
+    size = total // n
+    segs = []
+    for i in range(n):
+        start = i * size
+        end = total - 1 if i == n - 1 else (i + 1) * size - 1
+        segs.append((start, end, dest.with_suffix(dest.suffix + f".seg{i}")))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with ThreadPoolExecutor(max_workers=n, thread_name_prefix="seg") as ex:
+            futs = [ex.submit(_fetch_segment, url, headers, s, e, p)
+                    for s, e, p in segs]
+            for f in as_completed(futs):
+                f.result()
+        h = hashlib.sha256()
+        with dest.open("wb") as out:
+            for _, _, part in segs:
+                with part.open("rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        out.write(chunk)
+                        h.update(chunk)
+        got = dest.stat().st_size
+        if got != total:
+            raise RuntimeError(f"short segmented read: {got} of {total}")
+        return {"bytes": got, "sha256": h.hexdigest()}
+    finally:
+        for _, _, part in segs:
+            part.unlink(missing_ok=True)
+
+
 def download(url: str, dest: Path, referer: str | None = None,
-             timeout: int = 600) -> dict:
-    """Stream to dest, resuming a .part within the run. Returns {bytes, sha256}."""
+             timeout: int = 600, conns: int = 1, progress: bool = True) -> dict:
+    """Stream to dest, resuming within the run. Uses Range segments when possible."""
+    if conns > 1:
+        try:
+            seg = _download_segmented(url, dest, referer, conns, timeout)
+            if seg:
+                return seg
+        except RangeUnsupported:
+            pass
+        except Exception as e:
+            log(f"    segmented failed: {type(e).__name__}: {e}; falling back")
+            dest.unlink(missing_ok=True)
     import apkdl
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + ".part")
@@ -419,12 +603,13 @@ def download(url: str, dest: Path, referer: str | None = None,
             f.write(chunk)
             h.update(chunk)
             total += len(chunk)
-            if time.time() - last > 5:
+            if progress and time.time() - last > 5:
                 last = time.time()
                 pct = f"{total * 100 / expected:.0f}%" if expected else ""
                 print(f"\r    {human(total)}" + (f" / {human(expected)} {pct}" if expected else ""),
                       end="", file=sys.stderr, flush=True)
-    print(file=sys.stderr)
+    if progress:
+        print(file=sys.stderr)
     r.close()
     if expected and total != expected:
         raise RuntimeError(f"short read: {total} of {expected}")
@@ -534,7 +719,8 @@ def pick_sources(requested: list[str], auto: bool) -> list[str]:
 
 def select_apps(sources: list[str], limit: int, order: str, max_attempts: int,
                 only: list[str] | None = None) -> list:
-    q = ("SELECT * FROM apps WHERE status IN ('new','failed') AND attempts < ? "
+    # 'ready' means a previous run stopped mid-app: resume its pending files.
+    q = ("SELECT * FROM apps WHERE status IN ('new','failed','ready') AND attempts < ? "
          "AND source IN (%s) " % ",".join("?" * len(sources)))
     params: list = [max_attempts, *sources]
     if only:
@@ -547,7 +733,8 @@ def select_apps(sources: list[str], limit: int, order: str, max_attempts: int,
 
 
 def process_app(row, max_variants: int, upload: bool, keep: bool,
-                max_bytes: int, used_bytes: int, dry_run: bool) -> dict:
+                budget: Budget, dry_run: bool, conns: int = 1,
+                progress: bool = True) -> dict:
     src, url, app_id = row["source"], row["url"], row["id"]
     out = {"resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
 
@@ -609,11 +796,11 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
 
     ok_files = 0
     for f in files:
-        if used_bytes + out["bytes"] >= max_bytes:
+        if budget.remaining() <= 0:
             log("    byte cap reached; stopping this app")
             break
         if disk_free() < MIN_FREE:
-            raise SystemExit("disk guard: under 2 GiB free")
+            raise AbortRun("disk guard: under 2 GiB free")
         try:
             dest = WORK / src / f"{app_id}-{safe_name(f['label'], 120)}"
             if not dest.suffix:
@@ -622,7 +809,8 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
                 log(f"    would fetch {f['url'][:90]}")
                 continue
             log(f"    fetching {f['label'][:70]}")
-            got = download(f["url"], dest, referer=f["referer"])
+            got = download(f["url"], dest, referer=f["referer"],
+                           conns=conns, progress=progress)
             problem = verify_apk(dest)
             if problem:
                 dest.unlink(missing_ok=True)
@@ -656,7 +844,7 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
             out["downloaded"] += 1
             out["uploaded"] += 1 if asset_url else 0
             out["bytes"] += got["bytes"]
-            used_bytes += got["bytes"]
+            budget.add(got["bytes"])
             ok_files += 1
             if not keep:
                 dest.unlink(missing_ok=True)
@@ -710,25 +898,74 @@ def cmd_run(args) -> dict:
 
     only = [x.strip() for x in (args.only or "").split(",") if x.strip()]
     apps = select_apps(sources, args.limit, args.order, args.max_attempts, only)
+    concurrency = max(1, args.concurrency)
+    conns = max(1, args.conns)
     log(f"run {rid}: {len(apps)} app(s) from {','.join(sources)} "
-        f"(limit {args.limit}, cap {args.max_gb} GiB, delay {args.delay}s)")
-    max_bytes = int(args.max_gb * 1024**3)
-    used = 0
+        f"(limit {args.limit}, cap {args.max_gb} GiB, delay {args.delay}s, "
+        f"concurrency {concurrency}, conns {conns})")
+    budget = Budget(int(args.max_gb * 1024**3))
     deadline = time.time() + args.max_minutes * 60
-    for i, row in enumerate(apps, 1):
-        if used >= max_bytes:
-            log("global byte cap reached")
-            break
-        if time.time() > deadline:
-            log("time budget reached")
-            break
-        got = process_app(row, args.max_variants, not args.no_upload, args.keep,
-                          max_bytes, used, args.dry_run)
-        used += got["bytes"]
-        for k in ("resolved", "downloaded", "uploaded", "failed", "bytes"):
-            totals[k] += got[k]
-        if i < len(apps):
-            time.sleep(args.delay)
+    sem = {s: threading.Semaphore(SOURCE_LIMITS.get(s, 2)) for s in sources}
+
+    def work(row):
+        with sem[row["source"]]:
+            return process_app(row, args.max_variants, not args.no_upload, args.keep,
+                               budget, args.dry_run, conns,
+                               progress=(concurrency == 1))
+
+    if concurrency == 1:
+        for i, row in enumerate(apps, 1):
+            if budget.remaining() <= 0:
+                log("global byte cap reached")
+                break
+            if time.time() > deadline:
+                log("time budget reached")
+                break
+            got = work(row)
+            for k in ("resolved", "downloaded", "uploaded", "failed", "bytes"):
+                totals[k] += got[k]
+            if i < len(apps):
+                time.sleep(args.delay)
+    else:
+        pending = {}
+        stop = False
+        with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="app") as ex:
+            rows = iter(apps)
+            while True:
+                while not stop and len(pending) < concurrency:
+                    try:
+                        row = next(rows)
+                    except StopIteration:
+                        break
+                    if budget.remaining() <= 0:
+                        log("global byte cap reached")
+                        stop = True
+                        break
+                    if time.time() > deadline:
+                        log("time budget reached")
+                        stop = True
+                        break
+                    pending[ex.submit(work, row)] = row
+                    if args.delay:
+                        time.sleep(args.delay)
+                if not pending:
+                    break
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for fut in done:
+                    row = pending.pop(fut)
+                    try:
+                        got = fut.result()
+                    except AbortRun as e:
+                        log(f"    abort: {e}")
+                        stop = True
+                        continue
+                    except Exception as e:
+                        log(f"    worker failed [{row['slug'][:40]}]: "
+                            f"{type(e).__name__}: {e}")
+                        totals["failed"] += 1
+                        continue
+                    for k in ("resolved", "downloaded", "uploaded", "failed", "bytes"):
+                        totals[k] += got[k]
 
     with db() as c:
         c.execute("UPDATE runs SET finished_at=?, discovered=?, resolved=?, downloaded=?, "
@@ -736,6 +973,7 @@ def cmd_run(args) -> dict:
                   (now(), totals["discovered"], totals["resolved"], totals["downloaded"],
                    totals["uploaded"], totals["failed"], totals["bytes"], rid))
         c.commit()
+    checkpoint()
     if not args.keep:
         shutil.rmtree(WORK, ignore_errors=True)
     log(f"done: {json.dumps(totals)}")
@@ -792,6 +1030,10 @@ def main(argv=None) -> int:
     r.add_argument("--max-variants", type=int, default=1)
     r.add_argument("--max-attempts", type=int, default=3)
     r.add_argument("--delay", type=float, default=2.0)
+    r.add_argument("--concurrency", type=int, default=8,
+                   help="apps processed in parallel")
+    r.add_argument("--conns", type=int, default=4,
+                   help="Range connections per file (1 = single stream)")
     r.add_argument("--discover", action="store_true", default=True)
     r.add_argument("--no-discover", dest="discover", action="store_false")
     r.add_argument("--discover-pages", type=int, default=2)

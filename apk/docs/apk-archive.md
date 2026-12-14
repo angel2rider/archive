@@ -46,7 +46,9 @@ the file is marked `dup` and never uploaded twice.
 | `--source-schedule` | on in CI | pick the two least recently used sources |
 | `--limit` | 100 | apps per run |
 | `--max-gb` | 30 | hard byte cap per run |
-| `--delay` | 2 s | sleep between apps |
+| `--delay` | 2 s | sleep between app dispatches |
+| `--concurrency` | 8 | apps processed in parallel |
+| `--conns` | 4 | Range connections per file (1 = single stream) |
 | `--discover-pages` | 2 | listing/sitemap pages crawled |
 | `--max-variants` | 1 | files per app (rockmods = 30 s per variant) |
 | `--max-minutes` | 240 | stop before the runner's 6 h limit |
@@ -84,6 +86,13 @@ A missing `HF_TOKEN` fails the run before any download (the *Check HF access*
 step), so a misconfigured secret cannot look like a successful empty run.
 
 Schedule is `17 */6 * * *` (four runs a day, 30 GiB cap each).
+
+Downloads are parallel at two levels: `--concurrency` apps at once (with a
+per-source cap of 4, rockmods 2) and `--conns` HTTP Range connections per
+file. Sources that ignore Range fall back to a single stream automatically.
+State uses SQLite WAL with one short-lived connection per write; the CI commit
+step checkpoints the WAL before committing `state.db`, and apps left
+`ready` by an interrupted run are picked up again.
 
 ### Targeted CI test
 
