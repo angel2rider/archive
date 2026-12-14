@@ -43,3 +43,127 @@
 2026-12-14T11:59:48Z   [liteapks] mushroom-wars-2  (dry run)
 2026-12-14T11:59:49Z     would fetch mirror 1 (direct)  https://download.liteapks.dev/Mushroom%20Wars%202/Mushroom-Wars-2-RTS-Strategy-v2026.5.1-m
 2026-12-14T11:59:49Z done: {"discovered": 35, "resolved": 2, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T12:02:49Z   discovered an1: 0 seen, 0 new
+2026-12-14T12:02:50Z   discovered apkvision: 0 seen, 0 new
+2026-12-14T12:02:50Z   discovered liteapks: 0 seen, 0 new
+2026-12-14T12:02:50Z   discovered rockmods: 0 seen, 0 new
+2026-12-14T12:02:50Z run 8: 172 app(s) from an1,apkvision,liteapks,rockmods (limit 200, cap 60.0 GiB, delay 1.0s)
+2026-12-14T12:02:50Z   [liteapks] cisini-stories-girl-life-rpg  attempt 1
+2026-12-14T12:02:52Z     fetching mirror 1 (direct)
+2026-12-14T12:03:01Z     uploaded -> sacreblue/apk/liteapks/2026-12/cisini-stories-girl-life-rpg__mirror 1 (direct)
+2026-12-14T12:03:02Z   [liteapks] mushroom-wars-2  attempt 1
+2026-12-14T12:03:03Z     fetching mirror 1 (direct)
+2026-12-14T12:03:22Z     uploaded -> sacreblue/apk/liteapks/2026-12/mushroom-wars-2__mirror 1 (direct)
+2026-12-14T12:03:23Z   [liteapks] ludo-club  attempt 1
+2026-12-14T12:03:24Z     fetching mirror 1 (direct)
+2026-12-14T12:03:31Z     uploaded -> sacreblue/apk/liteapks/2026-12/ludo-club__mirror 1 (direct)
+2026-12-14T12:03:32Z   [liteapks] knights-of-pen-and-paper-3  attempt 1
+2026-12-14T12:03:33Z     fetching mirror 1 (direct)
+2026-12-14T12:03:40Z     uploaded -> sacreblue/apk/liteapks/2026-12/knights-of-pen-and-paper-3__mirror 1 (direct)
+2026-12-14T12:03:41Z   [liteapks] happy-color-coloring-book  attempt 1
+2026-12-14T12:03:41Z     resolve failed: FetchError: https://liteapks.com/happy-color-coloring-book.html -> HTTP 404
+2026-12-14T12:03:42Z   [liteapks] lawgivers-ii  attempt 1
+2026-12-14T12:03:43Z     fetching mirror 1 (direct)
+2026-12-14T12:03:53Z     uploaded -> sacreblue/apk/liteapks/2026-12/lawgivers-ii__mirror 1 (direct)
+2026-12-14T12:03:54Z   [liteapks] rcs-real-combat-simulator  attempt 1
+2026-12-14T12:03:55Z     fetching mirror 1 (direct)
+2026-12-14T12:04:05Z     uploaded -> sacreblue/apk/liteapks/2026-12/rcs-real-combat-simulator__mirror 1 (direct)
+2026-12-14T12:04:06Z   [liteapks] angry-birds-match-3  attempt 1
+2026-12-14T12:04:08Z     fetching mirror 1 (direct)
+2026-12-14T12:04:16Z     uploaded -> sacreblue/apk/liteapks/2026-12/angry-birds-match-3__mirror 1 (direct)
+2026-12-14T12:04:17Z   [liteapks] driving-school-simulator-evo  attempt 1
+2026-12-14T12:04:18Z     fetching mirror 1 (direct)
+2026-12-14T12:04:49Z     uploaded -> sacreblue/apk/liteapks/2026-12/driving-school-simulator-evo__mirror 1 (direct)
+2026-12-14T12:04:50Z   [liteapks] idol-planet  attempt 1
+2026-12-14T12:04:51Z     fetching mirror 1 (direct)
+2026-12-14T12:05:09Z     uploaded -> sacreblue/apk/liteapks/2026-12/idol-planet__mirror 1 (direct)
+2026-12-14T12:05:10Z   [liteapks] crazy-kick-2  attempt 1
+2026-12-14T12:05:11Z     fetching mirror 1 (direct)
+2026-12-14T12:05:19Z     uploaded -> sacreblue/apk/liteapks/2026-12/crazy-kick-2__mirror 1 (direct)
+2026-12-14T12:05:20Z   [liteapks] spider-fuser  attempt 1
+2026-12-14T12:05:22Z     fetching mirror 1 (direct)
+2026-12-14T12:05:30Z     uploaded -> sacreblue/apk/liteapks/2026-12/spider-fuser__mirror 1 (direct)
+2026-12-14T12:05:31Z   [liteapks] convenience-stories  attempt 1
+2026-12-14T12:05:32Z     fetching mirror 1 (direct)
+2026-12-14T12:05:37Z     uploaded -> sacreblue/apk/liteapks/2026-12/convenience-stories__mirror 1 (direct)
+2026-12-14T12:05:38Z   [liteapks] unkilled  attempt 1
+2026-12-14T12:05:38Z     fetching mirror 1 (direct)
+2026-12-14T12:06:01Z     uploaded -> sacreblue/apk/liteapks/2026-12/unkilled__mirror 1 (direct)
+2026-12-14T12:06:02Z   [liteapks] quina  attempt 1
+2026-12-14T12:06:02Z     fetching mirror 1 (direct)
+2026-12-14T12:06:18Z     uploaded -> sacreblue/apk/liteapks/2026-12/quina__mirror 1 (direct)
+2026-12-14T12:06:19Z   [liteapks] anghami-play-music-podcasts  attempt 1
+2026-12-14T12:06:20Z     fetching mirror 1 (direct)
+2026-12-14T12:06:24Z     uploaded -> sacreblue/apk/liteapks/2026-12/anghami-play-music-podcasts__mirror 1 (direct)
+2026-12-14T12:06:25Z   [liteapks] rap-fame-rap-music-studio  attempt 1
+2026-12-14T12:06:26Z     fetching mirror 1 (direct)
+2026-12-14T12:06:32Z     uploaded -> sacreblue/apk/liteapks/2026-12/rap-fame-rap-music-studio__mirror 1 (direct)
+2026-12-14T12:06:33Z   [liteapks] super-vpn-proxy-proxy-master  attempt 1
+2026-12-14T12:06:34Z     fetching mirror 1 (direct)
+2026-12-14T12:06:40Z     uploaded -> sacreblue/apk/liteapks/2026-12/super-vpn-proxy-proxy-master__mirror 1 (direct)
+2026-12-14T12:06:41Z   [liteapks] math-tricks-pro  attempt 1
+2026-12-14T12:06:42Z     fetching mirror 1 (direct)
+2026-12-14T12:06:46Z     uploaded -> sacreblue/apk/liteapks/2026-12/math-tricks-pro__mirror 1 (direct)
+2026-12-14T12:06:47Z   [liteapks] shiiny-icon-pack  attempt 1
+2026-12-14T12:06:48Z     fetching mirror 1 (direct)
+2026-12-14T12:06:55Z     uploaded -> sacreblue/apk/liteapks/2026-12/shiiny-icon-pack__mirror 1 (direct)
+2026-12-14T12:06:56Z   [liteapks] cinexplore-movie-tv-tracker  attempt 1
+2026-12-14T12:06:57Z     fetching mirror 1 (direct)
+2026-12-14T12:07:01Z     uploaded -> sacreblue/apk/liteapks/2026-12/cinexplore-movie-tv-tracker__mirror 1 (direct)
+2026-12-14T12:07:02Z   [liteapks] lockscreen-english-dictionary  attempt 1
+2026-12-14T12:07:03Z     fetching mirror 1 (direct)
+2026-12-14T12:07:11Z     uploaded -> sacreblue/apk/liteapks/2026-12/lockscreen-english-dictionary__mirror 1 (direct)
+2026-12-14T12:07:12Z   [liteapks] mint-business-stock-market  attempt 1
+2026-12-14T12:07:13Z     fetching mirror 1 (direct)
+2026-12-14T12:07:18Z     uploaded -> sacreblue/apk/liteapks/2026-12/mint-business-stock-market__mirror 1 (direct)
+2026-12-14T12:07:19Z   [liteapks] seven-7-minute-workout  attempt 1
+2026-12-14T12:07:20Z     fetching mirror 1 (direct)
+2026-12-14T12:07:27Z     uploaded -> sacreblue/apk/liteapks/2026-12/seven-7-minute-workout__mirror 1 (direct)
+2026-12-14T12:07:28Z   [liteapks] travel-tracker-pro  attempt 1
+2026-12-14T12:07:29Z     fetching mirror 1 (direct)
+2026-12-14T12:07:34Z     uploaded -> sacreblue/apk/liteapks/2026-12/travel-tracker-pro__mirror 1 (direct)
+2026-12-14T12:07:35Z   [liteapks] video-compressor  attempt 1
+2026-12-14T12:07:37Z     fetching mirror 1 (direct)
+2026-12-14T12:07:41Z     uploaded -> sacreblue/apk/liteapks/2026-12/video-compressor__mirror 1 (direct)
+2026-12-14T12:07:42Z   [liteapks] widgetable-social-widgets  attempt 1
+2026-12-14T12:07:43Z     fetching mirror 1 (direct)
+2026-12-14T12:07:49Z     uploaded -> sacreblue/apk/liteapks/2026-12/widgetable-social-widgets__mirror 1 (direct)
+2026-12-14T12:07:50Z   [liteapks] inshorts-news-in-60-words  attempt 1
+2026-12-14T12:07:52Z     fetching mirror 1 (direct)
+2026-12-14T12:07:55Z     uploaded -> sacreblue/apk/liteapks/2026-12/inshorts-news-in-60-words__mirror 1 (direct)
+2026-12-14T12:07:56Z   [liteapks] promeo  attempt 1
+2026-12-14T12:07:57Z     fetching mirror 1 (direct)
+2026-12-14T12:08:06Z     uploaded -> sacreblue/apk/liteapks/2026-12/promeo__mirror 1 (direct)
+2026-12-14T12:08:07Z   [liteapks] new-scientist  attempt 1
+2026-12-14T12:08:08Z     fetching mirror 1 (direct)
+2026-12-14T12:08:12Z     uploaded -> sacreblue/apk/liteapks/2026-12/new-scientist__mirror 1 (direct)
+2026-12-14T12:08:13Z   [liteapks] construction-calculator  attempt 1
+2026-12-14T12:08:14Z     fetching mirror 1 (direct)
+2026-12-14T12:08:17Z     uploaded -> sacreblue/apk/liteapks/2026-12/construction-calculator__mirror 1 (direct)
+2026-12-14T12:08:18Z   [liteapks] mix-colors-color-mixer  attempt 1
+2026-12-14T12:08:19Z     fetching mirror 1 (direct)
+2026-12-14T12:08:22Z     uploaded -> sacreblue/apk/liteapks/2026-12/mix-colors-color-mixer__mirror 1 (direct)
+2026-12-14T12:08:23Z   [liteapks] walkie-talkie-bluetooth-chat  attempt 1
+2026-12-14T12:08:24Z     fetching mirror 1 (direct)
+2026-12-14T12:08:26Z     uploaded -> sacreblue/apk/liteapks/2026-12/walkie-talkie-bluetooth-chat__mirror 1 (direct)
+2026-12-14T12:08:27Z   [rockmods] hollow-knight-silksong-mod-apk  attempt 1
+2026-12-14T12:08:42Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:08:43Z   [rockmods] lose-weight-app-for-men-mod-apk  attempt 1
+2026-12-14T12:08:58Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:08:59Z   [rockmods] takashi-ninja-samurai-game-mod-apk  attempt 1
+2026-12-14T12:09:13Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:09:14Z   [rockmods] bus-company-manager-mod-apk  attempt 1
+2026-12-14T12:09:28Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:09:29Z   [rockmods] dynoracer-racing-mod-apk  attempt 1
+2026-12-14T12:09:44Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:09:45Z   [rockmods] stick-war-saga-mod-apk  attempt 1
+2026-12-14T12:09:59Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:10:00Z   [rockmods] sonic-dash-mod-apk  attempt 1
+2026-12-14T12:10:14Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:10:15Z   [rockmods] bowmasters-mod-apk  attempt 1
+2026-12-14T12:10:30Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:10:31Z   [rockmods] melon-sandbox-mod-apk  attempt 1
+2026-12-14T12:10:45Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:10:46Z   [rockmods] spider-fighter-3-mod-apk  attempt 1
+2026-12-14T12:11:00Z     resolve failed: FetchError: stage 5: final page not reached (no download button)
+2026-12-14T12:11:01Z   [rockmods] drag-bike-201m-sunmori-mod-apk  attempt 1
