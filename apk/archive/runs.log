@@ -681,3 +681,33 @@
 2026-12-14T15:36:44Z   discovered androeed: 500 seen, 250 new
 2026-12-14T15:36:44Z run 19: 0 app(s) from androeed (limit 0, cap 1.0 GiB, delay 1.0s, concurrency 1, conns 4)
 2026-12-14T15:36:44Z done: {"discovered": 250, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
+2026-12-14T15:41:18Z   discovered 5play: 24 seen, 0 new
+2026-12-14T15:41:20Z   discovered androeed: 250 seen, 0 new
+2026-12-14T15:41:20Z run 20: 12 app(s) from 5play,androeed (limit 12, cap 4.0 GiB, delay 1.0s, concurrency 16, conns 4)
+2026-12-14T15:41:20Z   source androeed: 12 app(s), 6 lane(s)
+2026-12-14T15:41:20Z   [androeed] makeup-games-for-kids-salon-41491  attempt 1
+2026-12-14T15:41:21Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/makeup-games-for-kids-salon-41491
+2026-12-14T15:41:21Z   [androeed] nico-el-doctor-pelut-41492  attempt 1
+2026-12-14T15:41:21Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/nico-el-doctor-pelut-41492
+2026-12-14T15:41:22Z   [androeed] dark-romance-notre-dame-41494  attempt 1
+2026-12-14T15:41:22Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/dark-romance-notre-dame-41494
+2026-12-14T15:41:23Z   [androeed] pixel-network-41495  attempt 1
+2026-12-14T15:41:23Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/pixel-network-41495
+2026-12-14T15:41:24Z   [androeed] bingo-cozy-decorate-home-41496  attempt 1
+2026-12-14T15:41:24Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/bingo-cozy-decorate-home-41496
+2026-12-14T15:41:25Z   [androeed] merge-gems-party-time-41497  attempt 1
+2026-12-14T15:41:25Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/merge-gems-party-time-41497
+2026-12-14T15:41:26Z   [androeed] meme-generator-plus-41498  attempt 1
+2026-12-14T15:41:26Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/meme-generator-plus-41498
+2026-12-14T15:41:27Z   [androeed] obby-prison-escape-obby-run-41500  attempt 1
+2026-12-14T15:41:27Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/obby-prison-escape-obby-run-41500
+2026-12-14T15:41:28Z   [androeed] familyalbum-photo-sharing-41501  attempt 1
+2026-12-14T15:41:28Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/familyalbum-photo-sharing-41501
+2026-12-14T15:41:29Z   [androeed] city-siege-platformer-game-41503  attempt 1
+2026-12-14T15:41:29Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/city-siege-platformer-game-41503
+2026-12-14T15:41:30Z   [androeed] ai-expense-notebook-41504  attempt 1
+2026-12-14T15:41:30Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/ai-expense-notebook-41504
+2026-12-14T15:41:31Z   [androeed] extreme-car-simulator-racing-41505  attempt 1
+2026-12-14T15:41:31Z     resolve failed: FetchError: androeed: no download page on https://androeed.io/app/extreme-car-simulator-racing-41505
+2026-12-14T15:41:32Z   source androeed done: dl=0 up=0 fail=12 0 B in 12s
+2026-12-14T15:41:32Z done: {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0, "failed": 12, "bytes": 0}
