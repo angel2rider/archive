@@ -222,7 +222,13 @@ SOURCE_LIMITS = {"an1": 6, "apkvision": 6, "liteapks": 4, "rockmods": 2,
 SOURCE_APP_CAP = {"rockmods": 8}
 SOURCE_MINUTES = {"rockmods": 15}
 SEG_MIN = 4 * 1024**2
-SEG_SEM = threading.Semaphore(32)
+# 16 lanes x conns segments can all be live at once; more streams help a lot
+# on per-connection-throttled CDNs (androeed caps a stream around 2-3 MB/s).
+SEG_SEM = threading.Semaphore(160)
+
+
+def mbps(n: int, seconds: float) -> float:
+    return n / 1e6 / max(seconds, 0.001)
 
 
 def now() -> int:
@@ -882,8 +888,10 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
                 log(f"    would fetch {f['url'][:90]}")
                 continue
             log(f"    fetching {f['label'][:70]}")
+            t0 = time.time()
             got = download(f["url"], dest, referer=f["referer"],
                            conns=conns, progress=progress)
+            dl_s = time.time() - t0
             problem = verify_apk(dest)
             if problem:
                 dest.unlink(missing_ok=True)
@@ -897,14 +905,22 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
             asset_name = safe_name(f"{row['slug']}__{f['label']}", 180)
             remote = f"{prefix}/{asset_name}"
             if dup:
-                log(f"    duplicate of file {dup['id']}; not uploading")
+                log(f"    duplicate of file {dup['id']}; not uploading "
+                    f"({got['bytes']/1e6:.0f} MB dl {mbps(got['bytes'], dl_s):.1f} MB/s)")
                 status = "dup"
             else:
                 if upload:
+                    t1 = time.time()
                     asset_url = bucket_upload(dest, remote)
+                    up_s = time.time() - t1
                     if not asset_url:
                         raise RuntimeError("HF_TOKEN unset; refusing to mark archived")
-                    log(f"    uploaded -> {HF_BUCKET}/{remote}")
+                    log(f"    uploaded -> {HF_BUCKET}/{remote} "
+                        f"({got['bytes']/1e6:.0f} MB dl {mbps(got['bytes'], dl_s):.1f} MB/s "
+                        f"up {mbps(got['bytes'], up_s):.1f} MB/s)")
+                else:
+                    log(f"    downloaded {got['bytes']/1e6:.0f} MB "
+                        f"at {mbps(got['bytes'], dl_s):.1f} MB/s")
                 status = "done"
             with db() as c:
                 c.execute("UPDATE files SET status=?, bytes=?, sha256=?, path=?, "
