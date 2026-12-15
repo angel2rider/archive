@@ -83,7 +83,7 @@ jobs:
       - name: Install aria2 + python deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq aria2
+          sudo apt-get install -y -qq aria2 ffmpeg
           python3 -m pip install --quiet --upgrade pip
           python3 -m pip install --quiet curl_cffi requests
           aria2c --version | head -1
