@@ -1246,3 +1246,48 @@
 2026-12-14T18:12:38Z     uploaded -> sacreblue/apk/androeed/2026-12/flywings-2026-flight-simulator-42362__Flywings_2026_bf0fdfccbede401d.apk (3212 MB dl 0.8 MB/s up 46.2 MB/s)
 2026-12-14T18:12:39Z   source androeed done: dl=40 up=40 fail=10 16.1 GB in 5847s
 2026-12-14T18:12:39Z done: {"discovered": 0, "resolved": 89, "downloaded": 88, "uploaded": 88, "failed": 12, "bytes": 22030122455}
+2026-12-15T02:28:10Z   discovered fdroid: 5145 seen, 5145 new
+2026-12-15T02:28:10Z run 29: 20 app(s) from fdroid (limit 20, cap 2.0 GiB, delay 0.0s, concurrency 16, conns 12)
+2026-12-15T02:28:10Z   source fdroid: 20 app(s), 6 lane(s)
+2026-12-15T02:28:10Z   [fdroid] zip.arcanum  (dry run)
+2026-12-15T02:28:10Z   [fdroid] zatrit.skinbread  (dry run)
+2026-12-15T02:28:10Z   [fdroid] zed.rainxch.githubstore  (dry run)
+2026-12-15T02:28:10Z   [fdroid] yetzio.yetcalc  (dry run)
+2026-12-15T02:28:10Z   [fdroid] za.co.lukestonehm.logicaldefence  (dry run)
+2026-12-15T02:28:10Z   [fdroid] xyz.zedler.patrick.grocy  (dry run)
+2026-12-15T02:28:11Z     would fetch v2.0.8.apk  https://f-droid.org/repo/yetzio.yetcalc_24.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.zedler.patrick.doodle  (dry run)
+2026-12-15T02:28:11Z     would fetch v1.9.2.apk  https://f-droid.org/repo/zed.rainxch.githubstore_21.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.yeikoff.librebible  (dry run)
+2026-12-15T02:28:11Z     would fetch v1.7.1.apk  https://f-droid.org/repo/zip.arcanum_13.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.waozi.pass  (dry run)
+2026-12-15T02:28:11Z     would fetch v3.8.3.apk  https://f-droid.org/repo/xyz.zedler.patrick.grocy_64.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.waozi.inbe  (dry run)
+2026-12-15T02:28:11Z     would fetch v1.5.apk  https://f-droid.org/repo/zatrit.skinbread_6.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.stignarnia.shelfly  (dry run)
+2026-12-15T02:28:11Z     would fetch v2.0.1.apk  https://f-droid.org/repo/za.co.lukestonehm.logicaldefence_25.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.ptgms.tosdr  (dry run)
+2026-12-15T02:28:11Z     would fetch v6.0.0.apk  https://f-droid.org/repo/xyz.zedler.patrick.doodle_42.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.pisoj.og.nettools  (dry run)
+2026-12-15T02:28:11Z     would fetch v1.1.apk  https://f-droid.org/repo/xyz.yeikoff.librebible_20231110.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.numerus  (dry run)
+2026-12-15T02:28:11Z     would fetch v0.4.7.apk  https://f-droid.org/repo/xyz.waozi.pass_21.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.mordorx.sicmu  (dry run)
+2026-12-15T02:28:11Z     would fetch v2.1.62.apk  https://f-droid.org/repo/xyz.waozi.inbe_199.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.metiq  (dry run)
+2026-12-15T02:28:11Z     would fetch v1.0.0.apk  https://f-droid.org/repo/xyz.pisoj.og.nettools_1.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.malkki.neostumbler.fdroid  (dry run)
+2026-12-15T02:28:11Z     would fetch v2.0.apk  https://f-droid.org/repo/xyz.numerus_2.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.linerly.searxist  (dry run)
+2026-12-15T02:28:11Z     would fetch v2.1.2.apk  https://f-droid.org/repo/xyz.ptgms.tosdr_42.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.linerly.nontrinsic  (dry run)
+2026-12-15T02:28:11Z     would fetch v4.0.12.apk  https://f-droid.org/repo/xyz.stignarnia.shelfly_13.apk
+2026-12-15T02:28:11Z   [fdroid] xyz.lepisma.harp  (dry run)
+2026-12-15T02:28:11Z     would fetch v2.5.1.apk  https://f-droid.org/repo/xyz.mordorx.sicmu_42.apk
+2026-12-15T02:28:11Z     would fetch v2.4.3.apk  https://f-droid.org/repo/xyz.malkki.neostumbler.fdroid_72.apk
+2026-12-15T02:28:12Z     would fetch v2026.10.10.apk  https://f-droid.org/repo/xyz.linerly.searxist_20261010.apk
+2026-12-15T02:28:12Z     would fetch v1.0.0.apk  https://f-droid.org/repo/xyz.metiq_38.apk
+2026-12-15T02:28:12Z     would fetch v2026.11.16.apk  https://f-droid.org/repo/xyz.linerly.nontrinsic_20261116.apk
+2026-12-15T02:28:12Z     would fetch v1.6.16.apk  https://f-droid.org/repo/xyz.lepisma.harp_37.apk
+2026-12-15T02:28:12Z   source fdroid done: dl=0 up=0 fail=0 0 B in 1s
+2026-12-15T02:28:12Z done: {"discovered": 5145, "resolved": 20, "downloaded": 0, "uploaded": 0, "failed": 0, "bytes": 0}
