@@ -32,6 +32,7 @@ import json
 import argparse
 import subprocess
 import shutil
+from difflib import SequenceMatcher
 from urllib.parse import urlparse, quote, unquote
 
 try:
@@ -56,10 +57,12 @@ class HDHub4u:
         os.makedirs(self.output_dir, exist_ok=True)
 
     # ------------------------------------------------------------------ http
-    def get(self, url, referer=None, allow_redirects=True):
+    def get(self, url, referer=None, allow_redirects=True, origin=None):
         headers = {}
         if referer:
             headers["Referer"] = referer
+        if origin:
+            headers["Origin"] = origin
         try:
             if CURL_CFFI:
                 r = self.session.get(url, headers=headers, impersonate="chrome120",
@@ -206,6 +209,8 @@ class HDHub4u:
 
         scored = []
         for c in candidates:
+            if not title_matches(movie_title, c["title"]):
+                continue
             t = c["title"].lower()
             res = quality_res(t)
             if want_res and res and res != want_res:
@@ -349,6 +354,22 @@ def normalize_title(title):
     t = re.sub(r'\s*\(\s*$', '', t)
     t = re.sub(r'[\s(\-:]+$', '', t)
     return t
+
+
+def title_matches(query, candidate, threshold=0.8):
+    """Loose same-film check: name similarity plus year agreement.
+
+    The archive search is fuzzy ('Fighter 2024' also hits 'Street Fighter
+    (2026)'), and picking by quality alone once offered the wrong film.
+    """
+    q, c = normalize_title(query).lower(), normalize_title(candidate).lower()
+    if not q or not c:
+        return False
+    qy = re.search(r'\b(19|20)\d{2}\b', query or "")
+    cy = re.search(r'\b(19|20)\d{2}\b', candidate or "")
+    if qy and cy and qy.group(0) != cy.group(0):
+        return False
+    return SequenceMatcher(None, q, c).ratio() >= threshold
 
 
 def quality_res(text):

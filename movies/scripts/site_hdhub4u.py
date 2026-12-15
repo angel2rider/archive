@@ -146,7 +146,7 @@ def resolve(query: str, quality: str | None = None, *, do_verify: bool = True,
             row["best"] = pick_best(links)
         if do_verify and row.get("best"):
             v = byteverify(row["best"]["url"],
-                           headers={"Referer": "https://new18.hdhub4u.cl/"})
+                           headers={"Referer": domain() + "/"})
             row["verified"] = {k: v[k] for k in
                                ("ok", "status", "container", "magic_hex",
                                 "bytes_read", "total_size", "speed_mib_s", "note")}

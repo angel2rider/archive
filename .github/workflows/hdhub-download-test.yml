@@ -1,0 +1,123 @@
+name: hdhub-download-test
+
+# End-to-end proof of the HDHub4u chain on a real runner:
+#   title -> live domain -> movie page -> hubcloud/gamerxyt -> signed R2 URL
+#   -> aria2c (max connections/splits, every mirror) -> complete-movie checks.
+
+on:
+  workflow_dispatch:
+    inputs:
+      movies:
+        description: Comma-separated titles
+        default: "Thunderbolts 2025,Interstellar 2014,Inception 2010,Animal 2023,Avatar 2009"
+        required: true
+      quality:
+        description: Quality filter
+        default: "1080p"
+        required: true
+      max_gb:
+        description: Per-movie size cap (runner disk safety)
+        default: "8"
+        required: true
+      min_minutes:
+        description: Minimum plausible runtime for a feature film
+        default: "40"
+        required: true
+      conns:
+        description: aria2 connections per server (16 = max)
+        default: "16"
+        required: true
+      split:
+        description: aria2 split count
+        default: "32"
+        required: true
+      keep:
+        description: Keep the files after verification
+        default: false
+        type: boolean
+
+concurrency:
+  group: hdhub-download-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Build the movie matrix
+        id: list
+        env:
+          MOVIES: ${{ inputs.movies }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          ms = [m.strip() for m in os.environ["MOVIES"].split(",") if m.strip()]
+          print("matrix=" + json.dumps({"movie": ms}))
+          PY
+
+  download:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: movies
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environment report
+        run: |
+          echo "runner: $(uname -a)"
+          nproc; free -h | head -2; df -h / | tail -1
+          ffprobe -version | head -1
+
+      - name: Install aria2 + python deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2
+          python3 -m pip install --quiet --upgrade pip
+          python3 -m pip install --quiet curl_cffi requests
+          aria2c --version | head -1
+
+      - name: Resolve, download (aria2c max conns), verify complete
+        env:
+          MOVIE: ${{ matrix.movie }}
+          QUALITY: ${{ inputs.quality }}
+          MAXGB: ${{ inputs.max_gb }}
+          MINMIN: ${{ inputs.min_minutes }}
+          CONNS: ${{ inputs.conns }}
+          SPLIT: ${{ inputs.split }}
+          KEEP: ${{ inputs.keep }}
+        run: |
+          set -uo pipefail
+          slug=$(echo "$MOVIE" | tr ' /:' '___')
+          args=("$MOVIE" -q "$QUALITY" --max-gb "$MAXGB" --min-minutes "$MINMIN"
+                --conns "$CONNS" --split "$SPLIT" --json "hdhub-$slug.json")
+          if [ "$KEEP" = "true" ]; then args+=(--keep); fi
+          python3 scripts/ci_hdhub_download.py "${args[@]}" 2>&1 | tee "hdhub-$slug.log"
+          exit ${PIPESTATUS[0]}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hdhub-report-${{ strategy.job-index }}
+          path: |
+            movies/hdhub-*.json
+            movies/hdhub-*.log
+          retention-days: 7
+
+      - name: Free runner disk
+        if: ${{ inputs.keep == false }}
+        run: |
+          du -sh downloads 2>/dev/null || true
+          rm -rf downloads
+          df -h / | tail -1

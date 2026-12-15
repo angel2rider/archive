@@ -37,7 +37,7 @@ import argparse
 import subprocess
 import threading
 from difflib import SequenceMatcher
-from urllib.parse import quote, urlparse, parse_qs
+from urllib.parse import urlencode, urlparse, parse_qs
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -48,12 +48,28 @@ from hdhub4u_bypass import (
 )
 
 IMDB_SUGGEST = "https://v2.sg.media-imdb.com/suggestion/{c}/{q}.json"
+SEARCH_API = "https://search.pingora.fyi/collections/post/documents/search"
 
-# Known HDHub4u domains, most-likely first. The site rotates constantly,
-# so find_domain() probes these in parallel and keeps the live one.
-KNOWN_DOMAINS = ["new17.hdhub4u.cl"]
+# movies/domains.json is the domain registry; the site rotates constantly, so
+# find_domain() checks the registry first and then probes guessed domains.
+DOMAINS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "domains.json")
+
+
+def _registry_domain():
+    """HDHub4u host from movies/domains.json ('' when missing/unreadable)."""
+    try:
+        with open(DOMAINS_JSON) as f:
+            d = json.load(f).get("hdhub4u") or ""
+        return urlparse(d).netloc or d.strip().rstrip("/")
+    except Exception:
+        return ""
+
+
 def _candidates():
-    out = list(KNOWN_DOMAINS)
+    out = []
+    reg = _registry_domain()
+    if reg:
+        out.append(reg)
     for n in range(13, 32):
         for tld in ("cl", "com", "es", "in", "icu", "mx", "one", "fyi"):
             d = f"new{n}.hdhub4u.{tld}"
@@ -102,14 +118,17 @@ class HDHubAgent:
         candidates = _candidates()
 
         def probe(domain):
+            # the 3 KB sitemap index answers "is this domain live?" without
+            # pulling the 361 KB homepage (same probe as hdtui)
+            url = f"https://{domain}/sitemap.xml"
             try:
                 import curl_cffi.requests as cr
-                r = cr.get(f"https://{domain}/", impersonate="chrome120",
+                r = cr.get(url, impersonate="chrome120",
                            timeout=timeout, headers={"User-Agent": UA})
             except ImportError:
                 try:
                     import requests as rq
-                    r = rq.get(f"https://{domain}/", timeout=timeout,
+                    r = rq.get(url, timeout=timeout,
                                headers={"User-Agent": UA})
                 except Exception:
                     return None
@@ -119,8 +138,19 @@ class HDHubAgent:
                 return domain
             return None
 
+        # the registry entry is usually right: check it first (one request)
+        # before fanning out over the guessed candidates
+        reg = _registry_domain()
+        if reg:
+            d = probe(reg)
+            if d:
+                self.domain = d
+                self.log(f"[*] live domain: {d} (registry)")
+                return d
+
         with ThreadPoolExecutor(max_workers=24) as pool:
-            for fut in as_completed({pool.submit(probe, d): d for d in candidates}):
+            rest = [d for d in candidates if d != reg]
+            for fut in as_completed({pool.submit(probe, d): d for d in rest}):
                 d = fut.result()
                 if d:
                     self.domain = d
@@ -129,39 +159,44 @@ class HDHubAgent:
         return None
 
     # ---------------------------------------------------------- search
-    def search_site(self, query):
-        """WordPress ?s= search on the live domain -> [{title, url}]."""
+    def search_site(self, query, limit=15):
+        """Title search via the site's open Typesense proxy -> [{title, url}].
+
+        The WordPress ?s= UI 302s guests to the homepage and /wp-json/ is
+        disabled, so the JS search shell's proxy (search.pingora.fyi) is the
+        only working path. Same proxy as scripts/site_hdhub4u.py.
+        """
         domain = self.find_domain()
         if not domain:
             return [], None
-        r = self.client().get(f"https://{domain}/?s={quote(query)}")
+        host = f"https://{domain}"
+        params = {
+            "q": query,
+            "query_by": "post_title,category,stars,director,imdb_id",
+            "query_by_weights": "4,2,2,2,4",
+            "sort_by": "sort_by_date:desc",
+            "limit": str(limit),
+            "page": "1",
+            "highlight_fields": "none",
+            "use_cache": "true",
+        }
+        r = self.client().get(f"{SEARCH_API}?{urlencode(params)}",
+                              referer=host + "/", origin=host)
         if not r or r.status_code != 200:
             return [], domain
+        try:
+            hits = r.json().get("hits", [])
+        except Exception:
+            return [], domain
         posts = {}
-        # post links may be absolute or relative; the title lives in the
-        # anchor text or in its aria-label (card layout wraps images)
-        for m in re.finditer(r'<a\s+([^>]*?)href="([^"]+)"([^>]*)>(.*?)</a>',
-                             r.text, re.S | re.I):
-            attrs, href, inner = m.group(1) + m.group(3), m.group(2), m.group(4)
-            if not href.startswith("http"):
-                if href.startswith("/"):
-                    href = f"https://{domain}{href}"
-                else:
-                    continue
-            p = urlparse(href)
-            slug = p.path.strip("/")
-            if not slug or "/" in slug or p.netloc.replace("www.", "") != domain:
+        for hit in hits:
+            d = hit.get("document", {})
+            permalink = d.get("permalink") or ""
+            title = clean_text(d.get("post_title", ""))
+            if not permalink or not title:
                 continue
-            if any(k in slug for k in ("category", "tag", "page", "wp-", "contact",
-                                       "about", "disclaimer", "privacy",
-                                       "how-to-download", "request", "join")):
-                continue
-            aria = re.search(r'aria-label="([^"]+)"', attrs)
-            title = clean_text(aria.group(1)) if aria else clean_text(inner)
-            if len(title) < 4:
-                title = slug.replace("-", " ").title()
-            if re.search(r'\d{3,4}p|4K|WEB-?DL|WEBRip|HEVC|Season|Episode', title, re.I):
-                posts[href] = title
+            url = permalink if permalink.startswith("http") else host + permalink
+            posts[url] = title
         return [{"title": t, "url": u} for u, t in posts.items()], domain
 
     @staticmethod
@@ -245,6 +280,7 @@ class HDHubAgent:
         title, options = c.parse_movie_page(movie_url)
         if not options:
             return {"error": "no download options found on page", "url": movie_url}
+        raw_title = title            # keep the year for archive matching
         if title:
             title = normalize_title(title)
         if quality:
@@ -258,7 +294,7 @@ class HDHubAgent:
         cache = {}
 
         def work(opt):
-            method, links = c.resolve_option(title, opt, cache)
+            method, links = c.resolve_option(raw_title, opt, cache)
             return opt, method, links
 
         results = []
