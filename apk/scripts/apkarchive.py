@@ -1038,7 +1038,9 @@ def verify_apk(path: Path) -> str | None:
     if not path.exists():
         return "missing"
     size = path.stat().st_size
-    if size < 64 * 1024:
+    # Some legitimate F-Droid packages are only tens of KB; the PK-magic
+    # check below is the real guard, this just catches stubs/truncations.
+    if size < 8 * 1024:
         return f"too small ({size} B)"
     with path.open("rb") as f:
         head = f.read(4)
@@ -1175,7 +1177,15 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
             log("    byte cap reached; stopping this app")
             break
         if disk_free() < MIN_FREE:
-            raise AbortRun("disk guard: under 2 GiB free")
+            # In-flight lanes free space as their uploads land and temp
+            # files are deleted; wait for headroom instead of aborting
+            # (and burning this app's attempt) on transient pressure.
+            waited = 0
+            while disk_free() < MIN_FREE and waited < 600:
+                time.sleep(5)
+                waited += 5
+            if disk_free() < MIN_FREE:
+                raise AbortRun("disk guard: under 2 GiB free")
         try:
             dest = WORK / src / f"{app_id}-{safe_name(f['label'], 120)}"
             if not dest.suffix:

@@ -141,17 +141,23 @@ async function claim(db, body) {
   for (const [src, rawQuota] of Object.entries(quotas)) {
     const quota = parseInt(rawQuota || 0, 10);
     if (!quota) continue;
-    let sql = "SELECT id, source, slug, url, attempts, status FROM apps "
-      + "WHERE status IN ('new','failed','ready') "
-      + "AND (status='ready' OR attempts < ?) AND lease_id IS NULL AND source=?";
-    const params = [maxAttempts, src];
-    if (only.length) {
-      sql += ` AND slug IN (${only.map(() => "?").join(",")}) `;
-      params.push(...only);
+    const results = [];
+    const onlyChunks = only.length ? chunkList(only, 90) : [[]];
+    for (const oc of onlyChunks) {
+      if (results.length >= quota) break;
+      let sql = "SELECT id, source, slug, url, attempts, status FROM apps "
+        + "WHERE status IN ('new','failed','ready') "
+        + "AND (status='ready' OR attempts < ?) AND lease_id IS NULL AND source=?";
+      const params = [maxAttempts, src];
+      if (oc.length) {
+        sql += ` AND slug IN (${oc.map(() => "?").join(",")}) `;
+        params.push(...oc);
+      }
+      sql += ` ORDER BY id ${order} LIMIT ?`;
+      params.push(quota - results.length);
+      const { results: rows } = await db.prepare(sql).bind(...params).all();
+      results.push(...rows);
     }
-    sql += ` ORDER BY id ${order} LIMIT ?`;
-    params.push(quota);
-    const { results } = await db.prepare(sql).bind(...params).all();
     if (dry) { apps.push(...results); continue; }
     const t = now();
     const stmts = results.map((r) => db.prepare(
@@ -176,10 +182,17 @@ async function heartbeat(db, body) {
   return { ok: changes(r) > 0, extended: changes(r) };
 }
 
+// D1 allows at most 100 bound variables per query; chunk IN lists at 90.
+function chunkList(arr, n) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+}
+
 async function pendingCounts(db, ids) {
   const map = new Map();
-  for (let i = 0; i < ids.length; i += 500) {
-    const chunk = ids.slice(i, i + 500);
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
     if (!chunk.length) break;
     const { results } = await db.prepare(
       `SELECT app_id, COUNT(*) n FROM files WHERE app_id IN (${chunk.map(() => "?").join(",")}) `
