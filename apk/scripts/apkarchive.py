@@ -18,6 +18,9 @@ Storage model
              re-downloaded twice.
   workdir    apk/archive/work/, deleted after every upload. A runner is ephemeral,
              so resume is within-run (HTTP Range) only.
+  central    optional, see central.py: $CENTRAL_URL + $CENTRAL_TOKEN move all
+             state to a central server (lease-based job claiming, live
+             commits, workers on any machine). Unset = local git state.db.
 
 Politeness
 ----------
@@ -60,11 +63,14 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -192,6 +198,284 @@ def checkpoint():
     """Fold the WAL back into state.db so the file CI commits is complete."""
     with db() as c:
         c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+# --------------------------------------------------------------------------
+# state backends: local sqlite (committed to git) or central server (HTTP)
+# --------------------------------------------------------------------------
+def _worker_id() -> str:
+    try:
+        host = socket.gethostname()
+    except Exception:
+        host = "worker"
+    return f"{host}-{os.getpid()}"
+
+
+class LocalBackend:
+    central = False
+    lease_id = None
+    worker = _worker_id()
+
+    def pick(self, requested, auto):
+        if not auto:
+            return requested
+        with db() as c:
+            rows = c.execute("SELECT sources, finished_at FROM runs WHERE finished_at IS NOT NULL "
+                             "ORDER BY id DESC LIMIT 20").fetchall()
+        seen = set()
+        for r in rows:
+            seen.update((r["sources"] or "").split(","))
+        missing = [s for s in requested if s not in seen]
+        if missing:
+            return missing[:2]
+        last = rows[0]["sources"].split(",") if rows else []
+        rotated = [s for s in requested if s not in last] or requested
+        return rotated[:2]
+
+    def run_start(self, sources, note):
+        with db() as c:
+            rid = c.execute("INSERT INTO runs(started_at,sources,note) VALUES(?,?,?)",
+                            (now(), ",".join(sources), note or "")).lastrowid
+            c.commit()
+        return rid
+
+    def run_finish(self, rid, totals):
+        with db() as c:
+            c.execute("UPDATE runs SET finished_at=?, discovered=?, resolved=?, downloaded=?, "
+                      "uploaded=?, failed=?, bytes=? WHERE id=?",
+                      (now(), totals["discovered"], totals["resolved"], totals["downloaded"],
+                       totals["uploaded"], totals["failed"], totals["bytes"], rid))
+            c.commit()
+
+    def discover(self, source, items):
+        fresh = 0
+        with db() as c:
+            for item in items:
+                exists = c.execute("SELECT 1 FROM apps WHERE source=? AND slug=?",
+                                   (item["source"], item["slug"])).fetchone()
+                c.execute(
+                    "INSERT INTO apps(source,slug,url,discovered_at,updated_at) "
+                    "VALUES(?,?,?,?,?) ON CONFLICT(source,slug) DO UPDATE SET "
+                    "url=excluded.url, updated_at=excluded.updated_at",
+                    (item["source"], item["slug"], item["url"], now(), now()))
+                if not exists:
+                    fresh += 1
+            c.commit()
+        return fresh
+
+    def claim(self, quotas, order, max_attempts, only, dry):
+        apps = []
+        for src, quota in quotas.items():
+            if quota:
+                apps.extend(select_apps([src], quota, order, max_attempts, only))
+        return None, apps
+
+    def heartbeat(self):
+        pass
+
+    def release(self, max_attempts=3):
+        pass
+
+    def app_attempt(self, app_id):
+        with db() as c:
+            c.execute("UPDATE apps SET attempts=attempts+1, updated_at=? WHERE id=?",
+                      (now(), app_id))
+            c.commit()
+
+    def app_resolve_failed(self, app_id, msg, permanent, max_attempts):
+        with db() as c:
+            c.execute("UPDATE apps SET status='failed', last_error=?, updated_at=?, "
+                      "attempts=CASE WHEN ? THEN ? ELSE attempts END WHERE id=?",
+                      (msg, now(), 1 if permanent else 0, max_attempts, app_id))
+            c.commit()
+
+    def app_no_files(self, app_id, max_attempts):
+        with db() as c:
+            c.execute("UPDATE apps SET status='failed', attempts=?, last_error='no files', "
+                      "updated_at=? WHERE id=?", (max_attempts, now(), app_id))
+            c.commit()
+
+    def app_resolved(self, app_id, variants):
+        with db() as c:
+            for v in variants:
+                c.execute(
+                    "INSERT INTO files(app_id,label,url,referer,status,created_at,updated_at) "
+                    "VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
+                    "url=excluded.url, referer=excluded.referer, updated_at=excluded.updated_at",
+                    (app_id, v["label"][:160], v["url"], v.get("referer"), now(), now()))
+            c.execute("UPDATE apps SET status='ready', last_error=NULL, updated_at=? WHERE id=?",
+                      (now(), app_id))
+            c.commit()
+            return c.execute("SELECT * FROM files WHERE app_id=? AND status='pending' ORDER BY id",
+                             (app_id,)).fetchall()
+
+    def find_dup(self, sha256, exclude_id):
+        with db() as c:
+            row = c.execute("SELECT id FROM files WHERE sha256=? AND status='done' AND id!=?",
+                            (sha256, exclude_id)).fetchone()
+        return row["id"] if row else None
+
+    def file_done(self, file_id, status, nbytes, sha256, asset_tag, asset_name):
+        with db() as c:
+            c.execute("UPDATE files SET status=?, bytes=?, sha256=?, path=?, "
+                      "asset_tag=?, asset_name=?, updated_at=? WHERE id=?",
+                      (status, nbytes, sha256, None, asset_tag, asset_name, now(), file_id))
+            c.commit()
+
+    def file_failed(self, file_id, msg, max_attempts):
+        with db() as c:
+            c.execute("UPDATE files SET attempts=attempts+1, last_error=?, updated_at=?, "
+                      "status=CASE WHEN attempts+1>=? THEN 'failed' ELSE status END "
+                      "WHERE id=?", (msg, now(), max_attempts, file_id))
+            c.commit()
+
+    def app_finish(self, app_id, ok_files):
+        with db() as c:
+            left = c.execute("SELECT COUNT(*) n FROM files WHERE app_id=? AND status='pending'",
+                             (app_id,)).fetchone()["n"]
+            state = "archived" if left == 0 and ok_files else ("failed" if not ok_files else "ready")
+            c.execute("UPDATE apps SET status=?, updated_at=? WHERE id=?", (state, now(), app_id))
+            c.commit()
+        return state
+
+    def checkpoint(self):
+        checkpoint()
+
+    def status_summary(self):
+        with db() as c:
+            by_src = [dict(r) for r in c.execute(
+                "SELECT source, status, COUNT(*) n FROM apps GROUP BY source, status "
+                "ORDER BY source, status").fetchall()]
+            files = [dict(r) for r in c.execute(
+                "SELECT status, COUNT(*) n, COALESCE(SUM(bytes),0) b FROM files GROUP BY status").fetchall()]
+            totals = c.execute("SELECT COUNT(*) apps FROM apps").fetchone()["apps"]
+            archived = c.execute("SELECT COUNT(*) n, COALESCE(SUM(f.bytes),0) b FROM files f "
+                                 "WHERE f.status='done'").fetchone()
+            leased = c.execute("SELECT COUNT(*) n FROM apps WHERE status='leased'").fetchone()["n"]
+            last = [dict(r) for r in c.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 3").fetchall()]
+        return {"by_src": by_src, "files": files, "totals": totals,
+                "archived": dict(archived), "leased": leased, "recent_runs": last}
+
+
+class RemoteBackend:
+    central = True
+    lease_seconds = 1800
+
+    def __init__(self, base_url: str, token: str):
+        self.base = base_url.rstrip("/")
+        self.token = token or ""
+        self.worker = _worker_id()
+        self.lease_id = None
+
+    def _call(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        last = None
+        for attempt in range(1, 5):
+            req = urllib.request.Request(self.base + path, data=data, method=method,
+                                         headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return json.loads(r.read() or b"{}")
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", "replace")[:300]
+                if e.code < 500:
+                    raise RuntimeError(f"central {method} {path} HTTP {e.code}: {detail}")
+                last = f"HTTP {e.code}: {detail}"
+            except Exception as e:
+                last = f"{type(e).__name__}: {e}"
+            if attempt < 4:
+                time.sleep(2 ** attempt)
+        raise RuntimeError(f"central {method} {path} failed after retries: {last}")
+
+    def _app(self, path, app_id, **kw):
+        return self._call("POST", path, {"lease_id": self.lease_id, "worker": self.worker,
+                                         "app_id": app_id, **kw})
+
+    def pick(self, requested, auto):
+        if not auto:
+            return requested
+        return self._call("POST", "/pick", {"requested": requested})["sources"]
+
+    def run_start(self, sources, note):
+        return self._call("POST", "/runs/start",
+                          {"worker": self.worker, "sources": sources,
+                           "note": note or ""})["run_id"]
+
+    def run_finish(self, rid, totals):
+        self._call("POST", "/runs/finish", {"run_id": rid, "totals": totals})
+
+    def discover(self, source, items):
+        return self._call("POST", "/discover", {"items": items})["fresh"]
+
+    def claim(self, quotas, order, max_attempts, only, dry):
+        r = self._call("POST", "/jobs/claim",
+                       {"worker": self.worker, "quotas": quotas, "order": order,
+                        "max_attempts": max_attempts, "only": only or [],
+                        "lease_seconds": self.lease_seconds, "dry": bool(dry)})
+        self.lease_id = r.get("lease_id")
+        return self.lease_id, r.get("apps") or []
+
+    def heartbeat(self):
+        if self.lease_id:
+            self._call("POST", "/jobs/heartbeat",
+                       {"lease_id": self.lease_id, "worker": self.worker,
+                        "lease_seconds": self.lease_seconds})
+
+    def release(self, max_attempts=3):
+        if self.lease_id:
+            self._call("POST", "/jobs/release",
+                       {"lease_id": self.lease_id, "worker": self.worker,
+                        "max_attempts": max_attempts})
+            self.lease_id = None
+
+    def app_attempt(self, app_id):
+        self._app("/apps/attempt", app_id)
+
+    def app_resolve_failed(self, app_id, msg, permanent, max_attempts):
+        self._app("/apps/resolve-failed", app_id, error=msg, permanent=permanent,
+                  max_attempts=max_attempts)
+
+    def app_no_files(self, app_id, max_attempts):
+        self._app("/apps/no-files", app_id, max_attempts=max_attempts)
+
+    def app_resolved(self, app_id, variants):
+        files = [{"label": v["label"], "url": v["url"], "referer": v.get("referer")}
+                 for v in variants]
+        return self._app("/apps/resolved", app_id, files=files)["files"]
+
+    def find_dup(self, sha256, exclude_id):
+        return self._call("POST", "/files/dup",
+                          {"sha256": sha256, "exclude_id": exclude_id}).get("id")
+
+    def file_done(self, file_id, status, nbytes, sha256, asset_tag, asset_name):
+        self._call("POST", "/files/result",
+                   {"lease_id": self.lease_id, "worker": self.worker, "file_id": file_id,
+                    "status": status, "bytes": nbytes, "sha256": sha256,
+                    "asset_tag": asset_tag, "asset_name": asset_name})
+
+    def file_failed(self, file_id, msg, max_attempts):
+        self._call("POST", "/files/result",
+                   {"lease_id": self.lease_id, "worker": self.worker, "file_id": file_id,
+                    "status": "failed", "error": msg, "max_attempts": max_attempts})
+
+    def app_finish(self, app_id, ok_files):
+        return self._app("/apps/finish", app_id, ok_files=ok_files)["state"]
+
+    def checkpoint(self):
+        pass
+
+    def status_summary(self):
+        return self._call("GET", "/status")
+
+
+BACKEND = LocalBackend()
+
+
+def use_central(url: str, token: str):
+    global BACKEND
+    BACKEND = RemoteBackend(url, token)
 
 
 class Budget:
@@ -423,23 +707,11 @@ DISCOVER = {
 
 def cmd_discover(sources: list, pages: int) -> dict:
     total = 0
-    with db() as c:
-        for src in sources:
-            found = DISCOVER[src](pages)
-            fresh = 0
-            for item in found:
-                exists = c.execute("SELECT 1 FROM apps WHERE source=? AND slug=?",
-                                   (item["source"], item["slug"])).fetchone()
-                c.execute(
-                    "INSERT INTO apps(source,slug,url,discovered_at,updated_at) "
-                    "VALUES(?,?,?,?,?) ON CONFLICT(source,slug) DO UPDATE SET "
-                    "url=excluded.url, updated_at=excluded.updated_at",
-                    (item["source"], item["slug"], item["url"], now(), now()))
-                if not exists:
-                    fresh += 1
-            c.commit()
-            log(f"  discovered {src}: {len(found)} seen, {fresh} new")
-            total += fresh
+    for src in sources:
+        found = DISCOVER[src](pages)
+        fresh = BACKEND.discover(src, found)
+        log(f"  discovered {src}: {len(found)} seen, {fresh} new")
+        total += fresh
     return {"discovered": total}
 
 
@@ -832,23 +1104,6 @@ def disk_free() -> int:
 # --------------------------------------------------------------------------
 # the run loop
 # --------------------------------------------------------------------------
-def pick_sources(requested: list[str], auto: bool) -> list[str]:
-    if not auto:
-        return requested
-    with db() as c:
-        rows = c.execute("SELECT sources, finished_at FROM runs WHERE finished_at IS NOT NULL "
-                         "ORDER BY id DESC LIMIT 20").fetchall()
-    seen = set()
-    for r in rows:
-        seen.update((r["sources"] or "").split(","))
-    missing = [s for s in requested if s not in seen]
-    if missing:
-        return missing[:2]
-    last = rows[0]["sources"].split(",") if rows else []
-    rotated = [s for s in requested if s not in last] or requested
-    return rotated[:2]
-
-
 def select_apps(sources: list[str], limit: int, order: str, max_attempts: int,
                 only: list[str] | None = None) -> list:
     # 'ready' means a previous run stopped mid-app: resume its pending files.
@@ -885,9 +1140,7 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
 
     log(f"  [{src}] {row['slug'][:60]}  attempt {row['attempts'] + 1}")
 
-    with db() as c:
-        c.execute("UPDATE apps SET attempts=attempts+1, updated_at=? WHERE id=?", (now(), app_id))
-        c.commit()
+    BACKEND.app_attempt(app_id)
 
     try:
         if src == "modyolo" and not os.environ.get("MODYOLO_COOKIE"):
@@ -896,38 +1149,18 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
     except Exception as e:
         msg = f"{type(e).__name__}: {e}"[:400]
         log(f"    resolve failed: {msg}")
-        permanent = type(e).__name__ == "EmptyApp"
-        with db() as c:
-            c.execute("UPDATE apps SET status='failed', last_error=?, updated_at=?, "
-                      "attempts=CASE WHEN ? THEN ? ELSE attempts END WHERE id=?",
-                      (msg, now(), 1 if permanent else 0, max_attempts, app_id))
-            c.commit()
+        BACKEND.app_resolve_failed(app_id, msg, type(e).__name__ == "EmptyApp",
+                                       max_attempts)
         out["failed"] += 1
         return out
 
     if not variants:
-        with db() as c:
-            c.execute("UPDATE apps SET status='failed', attempts=?, last_error='no files', "
-                      "updated_at=? WHERE id=?", (max_attempts, now(), app_id))
-            c.commit()
+        BACKEND.app_no_files(app_id, max_attempts)
         out["failed"] += 1
         return out
 
     out["resolved"] = len(variants)
-    with db() as c:
-        for v in variants:
-            c.execute(
-                "INSERT INTO files(app_id,label,url,referer,status,created_at,updated_at) "
-                "VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
-                "url=excluded.url, referer=excluded.referer, updated_at=excluded.updated_at",
-                (app_id, v["label"][:160], v["url"], v.get("referer"), now(), now()))
-        c.execute("UPDATE apps SET status='ready', last_error=NULL, updated_at=? WHERE id=?",
-                  (now(), app_id))
-        c.commit()
-
-    with db() as c:
-        files = c.execute("SELECT * FROM files WHERE app_id=? AND status='pending' ORDER BY id",
-                          (app_id,)).fetchall()
+    files = BACKEND.app_resolved(app_id, variants)
 
     ok_files = 0
     for f in files:
@@ -953,15 +1186,13 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
                 dest.unlink(missing_ok=True)
                 raise RuntimeError(f"verify: {problem}")
 
-            with db() as c:
-                dup = c.execute("SELECT id FROM files WHERE sha256=? AND status='done' AND id!=?",
-                                (got["sha256"], f["id"])).fetchone()
+            dup_id = BACKEND.find_dup(got["sha256"], f["id"])
             asset_url = None
             prefix = asset_prefix(src)
             asset_name = safe_name(f"{row['slug']}__{f['label']}", 180)
             remote = f"{prefix}/{asset_name}"
-            if dup:
-                log(f"    duplicate of file {dup['id']}; not uploading "
+            if dup_id:
+                log(f"    duplicate of file {dup_id}; not uploading "
                     f"({got['bytes']/1e6:.0f} MB dl {mbps(got['bytes'], dl_s):.1f} MB/s)")
                 status = "dup"
             else:
@@ -978,14 +1209,9 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
                     log(f"    downloaded {got['bytes']/1e6:.0f} MB "
                         f"at {mbps(got['bytes'], dl_s):.1f} MB/s")
                 status = "done"
-            with db() as c:
-                c.execute("UPDATE files SET status=?, bytes=?, sha256=?, path=?, "
-                          "asset_tag=?, asset_name=?, updated_at=? WHERE id=?",
-                          (status, got["bytes"], got["sha256"], None,
-                           prefix if (upload and not dup) else None,
-                           remote if (upload and not dup) else None,
-                           now(), f["id"]))
-                c.commit()
+            BACKEND.file_done(f["id"], status, got["bytes"], got["sha256"],
+                              prefix if (upload and not dup_id) else None,
+                              remote if (upload and not dup_id) else None)
             out["downloaded"] += 1
             out["uploaded"] += 1 if asset_url else 0
             out["bytes"] += got["bytes"]
@@ -996,19 +1222,10 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
         except Exception as e:
             msg = f"{type(e).__name__}: {e}"[:400]
             log(f"    file failed: {msg}")
-            with db() as c:
-                c.execute("UPDATE files SET attempts=attempts+1, last_error=?, updated_at=?, "
-                          "status=CASE WHEN attempts+1>=? THEN 'failed' ELSE status END "
-                          "WHERE id=?", (msg, now(), max_attempts, f["id"]))
-                c.commit()
+            BACKEND.file_failed(f["id"], msg, max_attempts)
             out["failed"] += 1
 
-    with db() as c:
-        left = c.execute("SELECT COUNT(*) n FROM files WHERE app_id=? AND status='pending'",
-                         (app_id,)).fetchone()["n"]
-        state = "archived" if left == 0 and ok_files else ("failed" if not ok_files else "ready")
-        c.execute("UPDATE apps SET status=?, updated_at=? WHERE id=?", (state, now(), app_id))
-        c.commit()
+    BACKEND.app_finish(app_id, ok_files)
     return out
 
 
@@ -1026,15 +1243,11 @@ def cmd_run(args) -> dict:
         requested = [s for s in requested if s != "modyolo"]
     if not requested:
         raise SystemExit("no usable sources selected")
-    sources = pick_sources(requested, args.source_schedule)
+    sources = BACKEND.pick(requested, args.source_schedule)
     if args.source_schedule:
         log(f"source schedule picked: {','.join(sources)}")
 
-    started = now()
-    with db() as c:
-        rid = c.execute("INSERT INTO runs(started_at,sources,note) VALUES(?,?,?)",
-                        (started, ",".join(sources), args.note or "")).lastrowid
-        c.commit()
+    rid = BACKEND.run_start(sources, args.note or "")
 
     totals = {"discovered": 0, "resolved": 0, "downloaded": 0, "uploaded": 0,
               "failed": 0, "bytes": 0}
@@ -1044,13 +1257,28 @@ def cmd_run(args) -> dict:
 
     only = [x.strip() for x in (args.only or "").split(",") if x.strip()]
     # Split the limit across sources so a fresh backlog in one source cannot
-    # starve the other source in the same run.
+    # starve the other source in the same run. In central mode this claim
+    # leases the whole batch (the heartbeat thread below keeps it alive and
+    # main()'s finally releases whatever was not finished).
     base, extra = divmod(max(0, args.limit), max(1, len(sources)))
-    apps = []
+    quotas = {}
     for i, src in enumerate(sources):
         quota = base + (1 if i < extra else 0)
         if quota:
-            apps.extend(select_apps([src], quota, args.order, args.max_attempts, only))
+            quotas[src] = quota
+    _, apps = BACKEND.claim(quotas, args.order, args.max_attempts, only, args.dry_run)
+    stop_hb = None
+    if BACKEND.central and BACKEND.lease_id:
+        stop_hb = threading.Event()
+
+        def _hb():
+            while not stop_hb.wait(240):
+                try:
+                    BACKEND.heartbeat()
+                except Exception as e:
+                    log(f"  central heartbeat failed: {e}")
+
+        threading.Thread(target=_hb, daemon=True, name="central-hb").start()
     concurrency = max(1, args.concurrency)
     conns = max(1, args.conns)
     log(f"run {rid}: {len(apps)} app(s) from {','.join(sources)} "
@@ -1156,13 +1384,10 @@ def cmd_run(args) -> dict:
             for k in keys:
                 totals[k] += local[k]
 
-    with db() as c:
-        c.execute("UPDATE runs SET finished_at=?, discovered=?, resolved=?, downloaded=?, "
-                  "uploaded=?, failed=?, bytes=? WHERE id=?",
-                  (now(), totals["discovered"], totals["resolved"], totals["downloaded"],
-                   totals["uploaded"], totals["failed"], totals["bytes"], rid))
-        c.commit()
-    checkpoint()
+    if stop_hb is not None:
+        stop_hb.set()
+    BACKEND.run_finish(rid, totals)
+    BACKEND.checkpoint()
     if not args.keep:
         shutil.rmtree(WORK, ignore_errors=True)
     log(f"done: {json.dumps(totals)}")
@@ -1170,17 +1395,14 @@ def cmd_run(args) -> dict:
 
 
 def cmd_status() -> dict:
-    with db() as c:
-        by_src = c.execute(
-            "SELECT source, status, COUNT(*) n FROM apps GROUP BY source, status "
-            "ORDER BY source, status").fetchall()
-        files = c.execute("SELECT status, COUNT(*) n, COALESCE(SUM(bytes),0) b "
-                          "FROM files GROUP BY status").fetchall()
-        totals = c.execute("SELECT COUNT(*) apps FROM apps").fetchone()["apps"]
-        archived = c.execute("SELECT COUNT(*) n, COALESCE(SUM(f.bytes),0) b FROM files f "
-                             "WHERE f.status='done'").fetchone()
-        last = c.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 3").fetchall()
-    print(f"state: {STATE}  ({STATE.stat().st_size if STATE.exists() else 0} B)")
+    s = BACKEND.status_summary()
+    by_src, files = s["by_src"], s["files"]
+    totals, archived, last = s["totals"], s["archived"], s["recent_runs"]
+    if BACKEND.central:
+        print(f"central: {BACKEND.base}  (worker {BACKEND.worker}, "
+              f"leased apps: {s.get('leased', 0)})")
+    else:
+        print(f"state: {STATE}  ({STATE.stat().st_size if STATE.exists() else 0} B)")
     print(f"apps:  {totals}")
     for r in by_src:
         print(f"  {r['source']:10s} {r['status']:10s} {r['n']:6d}")
@@ -1204,11 +1426,19 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="slow APK archiver for CI")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    d = sub.add_parser("discover", help="walk listings and record new apps")
+    central_p = argparse.ArgumentParser(add_help=False)
+    central_p.add_argument("--central-url", default="",
+                           help="central server URL (default $CENTRAL_URL)")
+    central_p.add_argument("--central-token", default="",
+                           help="central bearer token (default $CENTRAL_TOKEN)")
+
+    d = sub.add_parser("discover", parents=[central_p],
+                       help="walk listings and record new apps")
     d.add_argument("--sources", default=",".join(ALL_SOURCES))
     d.add_argument("--discover-pages", type=int, default=2)
 
-    r = sub.add_parser("run", help="discover (optional), resolve, download, upload")
+    r = sub.add_parser("run", parents=[central_p],
+                       help="discover (optional), resolve, download, upload")
     r.add_argument("--sources", default=",".join(ALL_SOURCES))
     r.add_argument("--source-schedule", action="store_true",
                    help="pick the two least recently used sources")
@@ -1233,16 +1463,28 @@ def main(argv=None) -> int:
     r.add_argument("--only", default="", help="comma list of slugs to force")
     r.add_argument("--note", default="")
 
-    s = sub.add_parser("status", help="print state summary")
+    s = sub.add_parser("status", parents=[central_p], help="print state summary")
 
     a = ap.parse_args(argv)
+    central_url = getattr(a, "central_url", "") or os.environ.get("CENTRAL_URL", "")
+    central_token = getattr(a, "central_token", "") or os.environ.get("CENTRAL_TOKEN", "")
+    if central_url:
+        use_central(central_url.strip(), central_token.strip())
+        log(f"central mode: {BACKEND.base} as {BACKEND.worker}")
     if a.cmd == "status":
         cmd_status()
         return 0
     if a.cmd == "discover":
         cmd_discover([x for x in a.sources.split(",") if x in ALL_SOURCES], a.discover_pages)
         return 0
-    cmd_run(a)
+    try:
+        cmd_run(a)
+    finally:
+        if BACKEND.central and BACKEND.lease_id:
+            try:
+                BACKEND.release(a.max_attempts)
+            except Exception as e:
+                log(f"  central release failed (leases will expire): {e}")
     return 0
 
 

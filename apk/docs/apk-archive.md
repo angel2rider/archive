@@ -108,6 +108,43 @@ it. A runner cannot borrow a workstation cookie (see
 `clearance-notes.md`), so the source is skipped unless
 `--allow-modyolo` is set and `MODYOLO_COOKIE` comes from the same egress.
 
+## Central mode (multi-worker)
+
+Git-committed `state.db` works for one CI worker at a time. For parallel
+ingestion — GitHub Actions plus any VM/laptop pulling work — run the central
+server. It owns the one canonical database, commits every worker report
+immediately (SQLite WAL over HTTP), and hands out work under leases, so no
+two workers ever process the same app and a crashed worker's apps flow back
+into the queue on their own.
+
+```bash
+# one-time: seed from the repo state, then serve (token auto-generated to
+# <db>.token, 0600, printed once)
+mkdir -p ~/apk-central && cp apk/archive/state.db ~/apk-central/state.db
+python3 apk/scripts/central.py serve --db ~/apk-central/state.db \
+    --host 0.0.0.0 --port 8765
+```
+
+Any worker is then a single command (VM, laptop, scheduled job):
+
+```bash
+CENTRAL_URL=https://your-vm:8765 CENTRAL_TOKEN=<token> \
+  python3 apk/scripts/apkarchive.py run --sources fdroid,5play --limit 250
+```
+
+- **Claiming/resume**: `run` leases its whole batch (30 min TTL, heartbeat
+  every 4 min). Attempts, resolved files, and per-file results are reported
+  as they happen and are durable server-side instantly. On clean exit,
+  unfinished apps are released; on a hard kill their leases expire (<=30 min)
+  and they re-enter the queue as `ready` (resume pending files) or `new`.
+- **GitHub Actions as a node**: set repo variable `CENTRAL_URL` and secret
+  `CENTRAL_TOKEN`. The workflow then skips the git state commit (the server
+  is the record) and the summary/status read central.
+- **Reachability**: GitHub-hosted runners can only reach a public URL, so
+  front the server with TLS (reverse proxy, or `central.py serve --cert
+  ... --key ...`). Without `CENTRAL_URL`, everything falls back to the
+  local git-committed `state.db` unchanged.
+
 ## Setup
 
 1. Push the repo; the workflow appears as **apk-archive**.

@@ -125,6 +125,8 @@ jobs:
           IN_VARIANTS: ${{ inputs.max_variants }}
           IN_DRY: ${{ inputs.dry_run }}
           IN_MODYOLO: ${{ inputs.allow_modyolo }}
+          CENTRAL_URL: ${{ vars.CENTRAL_URL }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
         run: |
           set -euo pipefail
           args=(run --limit "${IN_LIMIT:-250}" --max-gb "${IN_MAX_GB:-80}"
@@ -150,7 +152,7 @@ jobs:
           python3 apk/scripts/apkarchive.py "${args[@]}"
 
       - name: Commit state
-        if: always()
+        if: always() && vars.CENTRAL_URL == ''
         run: |
           set -euo pipefail
           git config user.name  "github-actions[bot]"
@@ -178,6 +180,9 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          CENTRAL_URL: ${{ vars.CENTRAL_URL }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
         run: |
           {
             echo "## APK archive"
