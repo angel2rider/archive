@@ -88,7 +88,7 @@ except ImportError:
     raise SystemExit(1)
 
 STATE = ROOT / "archive" / "state.db"
-WORK = ROOT / "archive" / "work"
+WORK = Path(os.environ.get("APK_WORKDIR") or (ROOT / "archive" / "work"))
 LOG = ROOT / "archive" / "runs.log"
 HF_BUCKET = os.environ.get("HF_BUCKET", "sacreblue/apk")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -1107,7 +1107,12 @@ def bucket_stats() -> dict | None:
 
 
 def disk_free() -> int:
-    return shutil.disk_usage(ROOT).free
+    # Measure where downloads actually land (WORK may be redirected to a
+    # big /tmp via $APK_WORKDIR on machines with a small repo disk).
+    p = WORK
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return shutil.disk_usage(p).free
 
 
 # --------------------------------------------------------------------------

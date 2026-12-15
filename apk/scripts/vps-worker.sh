@@ -14,7 +14,11 @@ set -euo pipefail
 
 REPO_URL="${APK_REPO_URL:-https://github.com/angel2rider/archive.git}"
 APK_HOME="${APK_HOME:-$HOME/apk-archive}"
+# Downloads stage here (segments + concat peak at ~2x file size); /tmp is
+# the big disk on codespaces/containers whose repo volume is small.
+export APK_WORKDIR="${APK_WORKDIR:-/tmp/apk-archive-work}"
 export CENTRAL_URL="${CENTRAL_URL:-https://apk-central.thegt1255.workers.dev}"
+mkdir -p "$APK_WORKDIR"
 
 case " $* " in
   *" --no-upload "*) ;;

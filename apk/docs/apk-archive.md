@@ -166,7 +166,9 @@ curl -fsSL https://raw.githubusercontent.com/angel2rider/archive/main/apk/script
 ```
 
 The launcher clones to `~/apk-archive` (or fast-forwards it, discarding
-local git state files — central mode makes the server DB the truth),
+local git state files — central mode makes the server DB the truth) and
+stages downloads in `/tmp/apk-archive-work` (`$APK_WORKDIR`) rather than
+the repo disk, which is often the small volume on codespaces/containers,
 installs deps, checks `CENTRAL_TOKEN`/`HF_TOKEN`, and execs
 `apkarchive.py run --beast ...`. Extra run args pass through after `--`.
 Set `APK_PROFILE=vps` instead of `--beast` if you prefer env-only config.
