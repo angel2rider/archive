@@ -125,6 +125,31 @@ python3 apk/scripts/central.py serve --db ~/apk-central/state.db \
     --host 0.0.0.0 --port 8765
 ```
 
+### Cloudflare Worker + D1 (deployed instance)
+
+The canonical deployment is a Cloudflare Worker fronting a D1 database —
+same API as `central.py`, no server process to babysit, HTTPS from anywhere.
+
+- Worker: `apk/worker/index.js` · config: `apk/wrangler.toml` (D1 binding `DB`)
+- Schema: `apk/worker/schema.sql` · Seed/resync: `apk/scripts/d1_seed.py`
+
+```bash
+cd apk
+wrangler d1 execute apk-central --remote --file=worker/schema.sql   # once
+python3 scripts/d1_seed.py --db archive/state.db --out /tmp/d1seed  # snapshot git state
+for f in /tmp/d1seed/*.sql; do wrangler d1 execute apk-central --remote --file="$f"; done
+printf %s "$CENTRAL_TOKEN" | wrangler secret put CENTRAL_TOKEN
+wrangler deploy
+```
+
+Re-run the seed step after any git-mode run finishes to resync D1 (only
+while no leases are active). GitHub Actions joins as a node by setting repo
+variable `CENTRAL_URL` (the `*.workers.dev` URL) and secret
+`CENTRAL_TOKEN` — but set `CENTRAL_URL` only once the seed is current: the
+workflow skips its git state commit whenever the variable is present, so an
+in-flight git-mode run would silently lose its final state commit.
+`central.py` remains as a self-hosted fallback with identical semantics.
+
 Any worker is then a single command (VM, laptop, scheduled job):
 
 ```bash

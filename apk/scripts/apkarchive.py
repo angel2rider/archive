@@ -368,7 +368,8 @@ class RemoteBackend:
 
     def _call(self, method, path, body=None):
         data = json.dumps(body).encode() if body is not None else None
-        headers = {"Content-Type": "application/json"}
+        # Cloudflare rejects urllib's default UA (error 1010); send a browser UA.
+        headers = {"Content-Type": "application/json", "User-Agent": UA}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         last = None

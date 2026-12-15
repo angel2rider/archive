@@ -1,0 +1,9 @@
+name = "apk-central"
+main = "worker/index.js"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "apk-central"
+database_id = "7c72b67b-ec39-47a5-82c5-50bb7ddb9bb1"
+preview_urls = false
