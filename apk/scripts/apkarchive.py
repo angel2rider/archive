@@ -510,6 +510,12 @@ SOURCE_LIMITS = {"an1": 6, "apkvision": 6, "liteapks": 4, "rockmods": 2,
 # cannot stretch a whole run (the fast sources finish in ~3 minutes).
 SOURCE_APP_CAP = {"rockmods": 8}
 SOURCE_MINUTES = {"rockmods": 15}
+# Beast (VPS) profile: wide lanes where the origin can take it. androeed stays
+# low (its throttle tightens with parallelism) and rockmods stays counter-bound.
+BEAST_LIMITS = {"an1": 16, "apkvision": 16, "liteapks": 12, "rockmods": 4,
+                "modyolo": 2, "5play": 16, "androeed": 6, "fdroid": 24}
+BEAST_APP_CAP = {"rockmods": 32}
+BEAST_MINUTES = {"rockmods": 120}
 SEG_MIN = 4 * 1024**2
 # 16 lanes x conns segments can all be live at once; more streams help a lot
 # on per-connection-throttled CDNs (androeed caps a stream around 2-3 MB/s).
@@ -1231,11 +1237,33 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
 
 
 def cmd_run(args) -> dict:
+    global SEG_SEM
     import apkdl
     ck = os.environ.get("APKDL_COOKIE_FILE")
     if ck and Path(ck).exists():
         apkdl._COOKIES = apkdl.load_cookies(ck)
         apkdl._UA_OVERRIDE = apkdl.load_ua(ck)
+
+    # Profile resolution: unset flags fall back per profile. CI (default)
+    # keeps the polite runner settings; --beast (VPS) goes wide and loops.
+    beast = bool(getattr(args, "beast", False)) or os.environ.get("APK_PROFILE") == "vps"
+    args.beast = beast
+    args.loop = bool(getattr(args, "loop", False)) or beast
+    if args.limit is None:
+        args.limit = 1000 if beast else 250
+    if args.max_gb is None:
+        args.max_gb = 1_000_000_000.0 if beast else 80.0
+    if args.max_minutes is None:
+        args.max_minutes = 0 if beast else 240
+    if args.delay is None:
+        args.delay = 0.0 if beast else 1.0
+    if args.concurrency is None:
+        args.concurrency = 64 if beast else 16
+    if args.conns is None:
+        args.conns = 16 if beast else 12
+    if beast:
+        SEG_SEM = threading.Semaphore(1024)
+        log("beast mode: VPS profile (wide lanes, loop until drained)")
 
     requested = [s for s in args.sources.split(",") if s in ALL_SOURCES]
     if args.allow_modyolo and "modyolo" not in requested:
@@ -1268,6 +1296,10 @@ def cmd_run(args) -> dict:
         if quota:
             quotas[src] = quota
     _, apps = BACKEND.claim(quotas, args.order, args.max_attempts, only, args.dry_run)
+    totals["claimed"] = len(apps)
+    eff_limits = BEAST_LIMITS if beast else SOURCE_LIMITS
+    eff_caps = BEAST_APP_CAP if beast else SOURCE_APP_CAP
+    eff_minutes = BEAST_MINUTES if beast else SOURCE_MINUTES
     stop_hb = None
     if BACKEND.central and BACKEND.lease_id:
         stop_hb = threading.Event()
@@ -1282,11 +1314,12 @@ def cmd_run(args) -> dict:
         threading.Thread(target=_hb, daemon=True, name="central-hb").start()
     concurrency = max(1, args.concurrency)
     conns = max(1, args.conns)
+    cap_label = "unlimited" if args.max_gb >= 1e8 else f"{args.max_gb} GiB"
     log(f"run {rid}: {len(apps)} app(s) from {','.join(sources)} "
-        f"(limit {args.limit}, cap {args.max_gb} GiB, delay {args.delay}s, "
+        f"(limit {args.limit}, cap {cap_label}, delay {args.delay}s, "
         f"concurrency {concurrency}, conns {conns})")
     budget = Budget(int(args.max_gb * 1024**3))
-    deadline = time.time() + args.max_minutes * 60
+    deadline = time.time() + args.max_minutes * 60 if args.max_minutes else float("inf")
     stop = threading.Event()
     keys = ("resolved", "downloaded", "uploaded", "failed", "bytes")
 
@@ -1316,14 +1349,14 @@ def cmd_run(args) -> dict:
         results_lock = threading.Lock()
 
         def run_source(src, rows):
-            cap = SOURCE_APP_CAP.get(src)
+            cap = eff_caps.get(src)
             if cap and len(rows) > cap:
                 log(f"  source {src}: capped to {cap} of {len(rows)} apps this run")
                 rows = rows[:cap]
-            limit = max(1, min(SOURCE_LIMITS.get(src, 2), split))
+            limit = max(1, min(eff_limits.get(src, 2), split))
             local = {k: 0 for k in keys}
             started_src = time.time()
-            src_deadline = started_src + SOURCE_MINUTES.get(src, args.max_minutes) * 60
+            src_deadline = started_src + (eff_minutes.get(src) or args.max_minutes or 10**9) * 60
             log(f"  source {src}: {len(rows)} app(s), {limit} lane(s)")
             pending = {}
             with ThreadPoolExecutor(max_workers=limit, thread_name_prefix=src) as ex:
@@ -1387,6 +1420,11 @@ def cmd_run(args) -> dict:
 
     if stop_hb is not None:
         stop_hb.set()
+    if BACKEND.central and BACKEND.lease_id:
+        try:
+            BACKEND.release(args.max_attempts)
+        except Exception as e:
+            log(f"  central release failed (leases will expire): {e}")
     BACKEND.run_finish(rid, totals)
     BACKEND.checkpoint()
     if not args.keep:
@@ -1444,16 +1482,20 @@ def main(argv=None) -> int:
     r.add_argument("--source-schedule", action="store_true",
                    help="pick the two least recently used sources")
     r.add_argument("--allow-modyolo", action="store_true")
-    r.add_argument("--limit", type=int, default=250, help="apps per run")
-    r.add_argument("--max-gb", type=float, default=80.0)
-    r.add_argument("--max-minutes", type=int, default=240)
+    r.add_argument("--limit", type=int, default=None,
+                   help="apps per run (beast: 1000, ci: 250)")
+    r.add_argument("--max-gb", type=float, default=None,
+                   help="byte cap per batch (beast: unlimited, ci: 80)")
+    r.add_argument("--max-minutes", type=int, default=None,
+                   help="wall minutes per batch (beast: unlimited, ci: 240)")
     r.add_argument("--max-variants", type=int, default=1)
     r.add_argument("--max-attempts", type=int, default=3)
-    r.add_argument("--delay", type=float, default=1.0)
-    r.add_argument("--concurrency", type=int, default=16,
-                   help="apps processed in parallel")
-    r.add_argument("--conns", type=int, default=12,
-                   help="Range connections per file (1 = single stream)")
+    r.add_argument("--delay", type=float, default=None,
+                   help="seconds between dispatches (beast: 0, ci: 1)")
+    r.add_argument("--concurrency", type=int, default=None,
+                   help="apps processed in parallel (beast: 64, ci: 16)")
+    r.add_argument("--conns", type=int, default=None,
+                   help="Range connections per file (beast: 16, ci: 12)")
     r.add_argument("--discover", action="store_true", default=True)
     r.add_argument("--no-discover", dest="discover", action="store_false")
     r.add_argument("--discover-pages", type=int, default=2)
@@ -1463,6 +1505,10 @@ def main(argv=None) -> int:
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--only", default="", help="comma list of slugs to force")
     r.add_argument("--note", default="")
+    r.add_argument("--beast", action="store_true",
+                   help="VPS profile: wide lanes/conns, uncapped batches, loop until drained")
+    r.add_argument("--loop", action="store_true",
+                   help="keep claiming batches until the queue is drained")
 
     s = sub.add_parser("status", parents=[central_p], help="print state summary")
 
@@ -1479,7 +1525,14 @@ def main(argv=None) -> int:
         cmd_discover([x for x in a.sources.split(",") if x in ALL_SOURCES], a.discover_pages)
         return 0
     try:
-        cmd_run(a)
+        while True:
+            totals = cmd_run(a)
+            if a.dry_run or not getattr(a, "loop", False):
+                break
+            if not totals or not totals.get("claimed"):
+                log("queue drained; worker exiting")
+                break
+            time.sleep(2)
     finally:
         if BACKEND.central and BACKEND.lease_id:
             try:

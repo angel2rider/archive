@@ -150,6 +150,27 @@ workflow skips its git state commit whenever the variable is present, so an
 in-flight git-mode run would silently lose its final state commit.
 `central.py` remains as a self-hosted fallback with identical semantics.
 
+### Beast mode (VPS workers)
+
+GitHub's ephemeral runners get the polite profile (16 lanes, 250 apps /
+80 GiB per run, 4 runs/day). A VPS is yours to saturate, so workers there
+run `--beast`: 64-way concurrency, 16 Range connections per file, per-source
+lanes up to 24 (androeed stays at 6 — its origin throttle tightens with
+parallelism; rockmods stays counter-bound), uncapped batch size/time, and a
+claim loop that keeps pulling batches until the queue drains, then exits.
+
+Scripts live in this repo; the VPS pulls the latest on every invocation:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/angel2rider/archive/main/apk/scripts/vps-worker.sh | bash -s -- --sources fdroid,5play
+```
+
+The launcher clones to `~/apk-archive` (or fast-forwards it, discarding
+local git state files — central mode makes the server DB the truth),
+installs deps, checks `CENTRAL_TOKEN`/`HF_TOKEN`, and execs
+`apkarchive.py run --beast ...`. Extra run args pass through after `--`.
+Set `APK_PROFILE=vps` instead of `--beast` if you prefer env-only config.
+
 Any worker is then a single command (VM, laptop, scheduled job):
 
 ```bash
