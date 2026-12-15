@@ -3,10 +3,15 @@
 Researched 2026-12-14. F-Droid is not implemented yet; 5play and
 androeed were added to the archiver the same day (see
 [apk-sites-chain.md](apk-sites-chain.md) and `apk/scripts/modsdl.py`).
+F-Droid itself was added on 2026-12-15 (see the note in its section).
 
-## F-Droid — ready to add when wanted
+## F-Droid — implemented 2026-12-15
 
 Official repo, fully open, no Cloudflare, no cookies, Range supported.
+Implemented in `apk/scripts/apkarchive.py` (`discover_fdroid` /
+`resolve_fdroid`, 6 lanes): one sitemap fetch seeds all 5,145 packages,
+the v1 API resolves the suggested version, and the APK comes straight from
+`f-droid.org/repo/`. The notes below are the original survey.
 
 - **Robots**: `https://f-droid.org/robots.txt` allows `User-agent: *`
   (only named AI/training crawlers such as `ClaudeBot`, `GPTBot`,

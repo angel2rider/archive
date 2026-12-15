@@ -41,6 +41,7 @@ Sources
                                     and expects MODYOLO_COOKIE.
   5play      modsdl.files_5play     app -> /en/download page -> R2/5playdisk APK
   androeed   modsdl.files_androeed  app -> /download?id -> p.androeed.io token APK
+  fdroid     sitemap + api/v1       package page -> suggested version APK (direct)
 
 CLI
 ---
@@ -88,7 +89,7 @@ os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 ALL_SOURCES = ["an1", "rockmods", "apkvision", "liteapks", "modyolo",
-               "5play", "androeed"]
+               "5play", "androeed", "fdroid"]
 MIN_FREE = 2 * 1024**3
 APK_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 
@@ -216,7 +217,7 @@ class AbortRun(RuntimeError):
 
 
 SOURCE_LIMITS = {"an1": 6, "apkvision": 6, "liteapks": 4, "rockmods": 2,
-                 "modyolo": 1, "5play": 6, "androeed": 3}
+                 "modyolo": 1, "5play": 6, "androeed": 3, "fdroid": 6}
 # androeed gets only 3 lanes: one file alone pulled 29.7 MB/s (16 conns),
 # while 6 lanes sustained just ~11 MB/s aggregate over a 20-file batch —
 # beyond a few lanes the origin's per-IP throttle only tightens.
@@ -387,6 +388,27 @@ def discover_androeed(pages: int) -> list[dict]:
     return out
 
 
+def discover_fdroid(pages: int) -> list[dict]:
+    # pages is ignored: the sitemap lists every package in one fetch.
+    # Package ids are case-sensitive, so no normalize_slug here.
+    import apkdl
+    s = apkdl.session()
+    out, seen = [], set()
+    try:
+        xml = s.get("https://f-droid.org/sitemap.xml", timeout=60,
+                    headers={"User-Agent": UA}).text
+        for pkg in re.findall(r"<loc>https://f-droid\.org/packages/([^<]+)/</loc>", xml):
+            if pkg in seen:
+                continue
+            seen.add(pkg)
+            out.append({"source": "fdroid",
+                        "url": f"https://f-droid.org/packages/{pkg}/",
+                        "slug": pkg})
+    except Exception as e:
+        log(f"  discover fdroid: {type(e).__name__}: {e}")
+    return out
+
+
 DISCOVER = {
     "an1": discover_an1,
     "rockmods": discover_rockmods,
@@ -395,6 +417,7 @@ DISCOVER = {
     "modyolo": discover_modyolo,
     "5play": discover_5play,
     "androeed": discover_androeed,
+    "fdroid": discover_fdroid,
 }
 
 
@@ -483,12 +506,42 @@ def resolve_modsdl(source: str, url: str, max_variants: int) -> list[dict]:
     return files[:max_variants]
 
 
+def resolve_fdroid(url: str, max_variants: int) -> list[dict]:
+    import apkdl
+    import modsdl
+    pkg = unquote(url.rstrip("/").rsplit("/", 1)[-1])
+    s = apkdl.session()
+    r = s.get(f"https://f-droid.org/api/v1/packages/{pkg}", timeout=30,
+              headers={"User-Agent": UA, "Accept": "application/json"})
+    if r.status_code == 404:
+        raise modsdl.EmptyApp(f"fdroid: no such package {pkg}")
+    if r.status_code != 200:
+        raise apkdl.FetchError(f"fdroid: API HTTP {r.status_code} for {pkg}")
+    try:
+        d = json.loads(r.text)
+    except Exception as e:
+        raise apkdl.FetchError(f"fdroid: bad API JSON for {pkg}: {e}")
+    pkgs = d.get("packages") or []
+    if not pkgs:
+        raise modsdl.EmptyApp(f"fdroid: no versions for {pkg}")
+    want = d.get("suggestedVersionCode")
+    chosen = next((x for x in pkgs if x.get("versionCode") == want), None)
+    if chosen is None:
+        chosen = max(pkgs, key=lambda x: x.get("versionCode") or 0)
+    vc = chosen["versionCode"]
+    vn = str(chosen.get("versionName") or vc).replace("/", "-")
+    return [{"label": f"v{vn}.apk",
+             "url": f"https://f-droid.org/repo/{pkg}_{vc}.apk",
+             "referer": url, "filetype": "apk"}]
+
+
 RESOLVERS = {"an1": resolve_an1, "rockmods": resolve_rockmods,
              "apkvision": lambda u, n: resolve_apkdl("apkvision", u, n),
              "liteapks": lambda u, n: resolve_apkdl("liteapks", u, n),
              "modyolo": lambda u, n: resolve_apkdl("modyolo", u, n),
              "5play": lambda u, n: resolve_modsdl("5play", u, n),
-             "androeed": lambda u, n: resolve_modsdl("androeed", u, n)}
+             "androeed": lambda u, n: resolve_modsdl("androeed", u, n),
+             "fdroid": resolve_fdroid}
 
 
 # --------------------------------------------------------------------------
