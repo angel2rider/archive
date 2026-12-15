@@ -512,15 +512,21 @@ def parse_hubcloud_size(html):
     return _size_to_bytes(m.group(1), m.group(2)) if m else None
 
 
-def filename_from_response(url):
+def filename_from_response(url, fallback="download.bin"):
     name = None
     m = re.search(r'filename%3D%22([^%]+)%22', url) or re.search(r'filename="?([^"&]+)"?', url)
     if m:
         name = unquote(m.group(1))
     if not name:
         path = urlparse(url).path.rstrip('/')
-        name = os.path.basename(path) or "download.bin"
-    return re.sub(r'[/\\]', '_', name)
+        name = os.path.basename(path) or fallback
+    name = re.sub(r'[/\\]', '_', name)
+    stem, ext = os.path.splitext(name)
+    if len(name) > 120:            # opaque ids (googleusercontent) are enormous
+        name = stem[:120 - len(ext)] + ext
+    if not ext:
+        name += ".bin"
+    return name
 
 
 def pick_best(links):

@@ -30,7 +30,7 @@ for p in (HERE, ROOT):
 
 from hdhub_agent import HDHubAgent                       # noqa: E402
 from hdhub4u_bypass import (                             # noqa: E402
-    filename_from_response, parse_size_label, pick_best, quality_res,
+    UA, filename_from_response, parse_size_label, pick_best, quality_res,
 )
 
 MIN_MATCH_SCORE = 0.5
@@ -114,14 +114,19 @@ def choose(agent, query, quality, max_bytes):
     return None, info
 
 
-def aria2(url, mirrors, outdir, filename, referer, conns, split):
+def aria2(url, mirrors, outdir, filename, referer, conns, split,
+         single_stream=False):
     os.makedirs(outdir, exist_ok=True)
+    if single_stream:
+        # the host ignores Range: parallel requests only earn 429s
+        conns, split = 1, 1
     cmd = ["aria2c",
            "-x", str(conns), "--max-connection-per-server=16",
            "-s", str(split), "-k", "1M", "--min-split-size=1M",
            "--continue=true", "--auto-file-renaming=false",
-           "--file-allocation=none", "--max-tries=5", "--retry-wait=3",
+           "--file-allocation=none", "--max-tries=10", "--retry-wait=5",
            "--connect-timeout=15", "--timeout=60", "--summary-interval=15",
+           "--user-agent=" + UA,
            "-d", outdir, "-o", filename,
            "--referer=" + (referer or url), url]
     cmd.extend(u for u in mirrors if u != url)
@@ -219,7 +224,8 @@ def main():
         return finish(rep, a)
 
     rc, secs = aria2(best["url"], mirrors, a.output, filename,
-                     chosen["page"], a.conns, a.split)
+                     chosen["page"], a.conns, a.split,
+                     single_stream="ignored Range" in (note or ""))
     rep.update(aria2_rc=rc, seconds=round(secs, 1))
     size = os.path.getsize(path) if os.path.exists(path) else 0
     rep.update(downloaded=size,
