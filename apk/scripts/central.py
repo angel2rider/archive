@@ -143,7 +143,8 @@ class Store:
             "UPDATE apps SET lease_id=NULL, lease_owner=NULL, lease_expires_at=NULL, "
             "status=CASE WHEN EXISTS(SELECT 1 FROM files f WHERE f.app_id=apps.id "
             "AND f.status='pending') THEN 'ready' ELSE 'new' END, updated_at=? "
-            "WHERE status='leased' AND lease_expires_at IS NOT NULL AND lease_expires_at<?",
+            "WHERE lease_id IS NOT NULL AND lease_expires_at IS NOT NULL "
+            "AND lease_expires_at<? AND status IN ('leased','ready')",
             (now(), now()))
         return cur.rowcount
 
@@ -243,7 +244,8 @@ class Store:
             if quota <= 0:
                 continue
             q = ("SELECT * FROM apps WHERE status IN ('new','failed','ready') "
-                 "AND (status='ready' OR attempts < ?) AND source=? ")
+                 "AND (status='ready' OR attempts < ?) AND lease_id IS NULL "
+                 "AND source=? ")
             params = [max_attempts, src]
             if only:
                 q += "AND slug IN (%s) " % ",".join("?" * len(only))
@@ -264,7 +266,7 @@ class Store:
     def heartbeat(self, c, body):
         ttl = int(body.get("lease_seconds") or 1800)
         cur = c.execute("UPDATE apps SET lease_expires_at=? WHERE lease_id=? "
-                        "AND lease_owner=? AND status='leased'",
+                        "AND lease_owner=? AND status IN ('leased','ready')",
                         (now() + ttl, body.get("lease_id"), body.get("worker")))
         c.commit()
         return {"ok": cur.rowcount > 0, "extended": cur.rowcount}
@@ -272,7 +274,7 @@ class Store:
     def release(self, c, body):
         max_attempts = int(body.get("max_attempts") or 3)
         rows = c.execute("SELECT id, attempts FROM apps WHERE lease_id=? "
-                         "AND lease_owner=? AND status='leased'",
+                         "AND lease_owner=? AND lease_id IS NOT NULL",
                          (body.get("lease_id"), body.get("worker"))).fetchall()
         for r in rows:
             pend = c.execute("SELECT COUNT(*) n FROM files WHERE app_id=? "
