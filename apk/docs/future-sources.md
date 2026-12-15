@@ -1,9 +1,8 @@
 # Future sources: survey
 
-Researched 2026-12-14. F-Droid is not implemented yet; 5play and
-androeed were added to the archiver the same day (see
-[apk-sites-chain.md](apk-sites-chain.md) and `apk/scripts/modsdl.py`).
-F-Droid itself was added on 2026-12-15 (see the note in its section).
+Researched 2026-12-14. 5play and androeed were added to the archiver
+the same day (see [apk-sites-chain.md](apk-sites-chain.md) and
+`apk/scripts/modsdl.py`); F-Droid followed on 2026-12-15.
 
 ## F-Droid — implemented 2026-12-15
 
