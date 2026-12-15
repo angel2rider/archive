@@ -84,21 +84,40 @@ async function runFinish(db, body) {
 }
 
 async function discover(db, body) {
+  // Read-first: only rows that actually change are written. Re-upserting
+  // every known row on every batch burned the D1 daily write quota.
   const items = body.items || [];
   let fresh = 0;
   const t = now();
-  for (let i = 0; i < items.length; i += 200) {
-    const chunk = items.slice(i, i + 200);
-    const ins = chunk.map((it) => db.prepare(
-      "INSERT INTO apps(source,slug,url,discovered_at,updated_at) VALUES(?,?,?,?,?) "
-      + "ON CONFLICT(source,slug) DO NOTHING"
-    ).bind(it.source, it.slug, it.url, t, t));
-    const res = await db.batch(ins);
-    fresh += res.reduce((a, r) => a + changes(r), 0);
-    const upd = chunk.map((it) => db.prepare(
-      "UPDATE apps SET url=?, updated_at=? WHERE source=? AND slug=?"
-    ).bind(it.url, t, it.source, it.slug));
-    await db.batch(upd);
+  for (const chunk of chunkList(items, 90)) {
+    const bySource = new Map();
+    for (const it of chunk) {
+      if (!bySource.has(it.source)) bySource.set(it.source, []);
+      bySource.get(it.source).push(it);
+    }
+    for (const citems of bySource.values()) {
+      const { results } = await db.prepare(
+        `SELECT slug, url FROM apps WHERE source=? AND slug IN (${citems.map(() => "?").join(",")})`
+      ).bind(citems[0].source, ...citems.map((i) => i.slug)).all();
+      const existing = new Map(results.map((r) => [r.slug, r.url]));
+      const inserts = [], updates = [];
+      for (const it of citems) {
+        if (!existing.has(it.slug)) inserts.push(it);
+        else if (existing.get(it.slug) !== it.url) updates.push(it);
+      }
+      fresh += inserts.length;
+      if (inserts.length) {
+        await batched(db, inserts.map((it) => db.prepare(
+          "INSERT INTO apps(source,slug,url,discovered_at,updated_at) VALUES(?,?,?,?,?) "
+          + "ON CONFLICT(source,slug) DO NOTHING"
+        ).bind(it.source, it.slug, it.url, t, t)), 200);
+      }
+      if (updates.length) {
+        await batched(db, updates.map((it) => db.prepare(
+          "UPDATE apps SET url=?, updated_at=? WHERE source=? AND slug=?"
+        ).bind(it.url, t, it.source, it.slug)), 200);
+      }
+    }
   }
   return { seen: items.length, fresh };
 }

@@ -1633,6 +1633,9 @@ def main(argv=None) -> int:
             if not totals or not totals.get("claimed"):
                 log("queue drained; worker exiting")
                 break
+            # Subsequent batches skip discovery: re-upserting every known
+            # row each batch burned the central DB's daily write quota.
+            a.discover = False
             time.sleep(2)
     finally:
         if BACKEND.central and BACKEND.lease_id:

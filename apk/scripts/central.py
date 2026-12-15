@@ -202,7 +202,8 @@ class Store:
             c.execute(
                 "INSERT INTO apps(source,slug,url,discovered_at,updated_at) "
                 "VALUES(?,?,?,?,?) ON CONFLICT(source,slug) DO UPDATE SET "
-                "url=excluded.url, updated_at=excluded.updated_at",
+                "url=excluded.url, updated_at=excluded.updated_at "
+                "WHERE apps.url <> excluded.url",
                 (item["source"], item["slug"], item["url"], now(), now()))
             if not exists:
                 fresh += 1
