@@ -176,16 +176,42 @@ class HDHub4u:
 
     def expand_links(self, links):
         """Follow interstitial mirrors (PixelServer / 10Gbps) to the real file."""
-        out, seen = [], set()
+        out, seen, checked = [], set(), {}
         for l in links:
             urls = ([x["url"] for x in self.follow_interstitial(l["url"])]
                     if is_interstitial(l["url"]) else [l["url"]])
             for u in urls:
                 if u in seen:
                     continue
+                if "pixeldrain" in u:
+                    if u not in checked:
+                        checked[u] = not self.mirror_dead(u)
+                    if not checked[u]:
+                        continue
                 seen.add(u)
                 out.append({"name": l["name"], "url": u})
         return out
+
+    def mirror_dead(self, url):
+        """True only for a DEFINITIVE dead mirror (404/410).
+
+        gamerxyt renders the SAME expired-token pixeldrain placeholder
+        (/u/negn6f -> /api/file/negn6f?download) on every quality of every
+        title; it answers 404 and must not be offered as a mirror. A ranged
+        GET is the check byteverify uses; transient errors (429/5xx/timeout)
+        keep the link instead of hiding a real file.
+        """
+        headers = {"Range": "bytes=0-0", "User-Agent": UA}
+        try:
+            if CURL_CFFI:
+                r = self.session.get(url, headers=headers, timeout=20,
+                                     allow_redirects=True, impersonate="chrome120")
+            else:
+                r = self.session.get(url, headers=headers, timeout=20,
+                                     allow_redirects=True)
+            return r is not None and r.status_code in (404, 410)
+        except Exception:
+            return False
 
     def follow_interstitial(self, url):
         """The 10Gbps/PixelServer hop carries the real file URL.
