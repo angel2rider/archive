@@ -66,22 +66,26 @@ def http_total(url):
         r.close()
 
 
-def first_file_link(links, max_probe=4):
-    """Probe links (best first) until one answers with a plausible file size.
+def probe_links(links, max_probe=4):
+    """Probe links (best first); return every one with a plausible file size.
 
     HubCloud renders dead-token placeholders (pixeldrain /u/, tiny HTML
-    pages) next to real signed URLs, so the label alone is not proof.
+    pages) next to real signed URLs, so the label alone is not proof. All
+    good ones are kept because a host can pass the probe and still refuse
+    the real download (workers.dev tokens expire within minutes).
     """
     best = pick_best(links)
     ordered = ([best] if best else []) + [l for l in links if l is not best]
+    good, seen = [], set()
     for link in ordered[:max_probe]:
         url = link["url"]
-        if "pixeldrain.dev/u/" in url:          # expired-token decoy
+        if url in seen or "pixeldrain.dev/u/" in url:   # expired-token decoy
             continue
+        seen.add(url)
         total, note = http_total(url)
         if total and total >= 50 * 1024 ** 2:
-            return link, total, note
-    return None, None, "no link answered with a real file size"
+            good.append({"link": link, "total": total, "note": note})
+    return good
 
 
 def choose(agent, query, quality, max_bytes):
@@ -179,14 +183,14 @@ def main():
 
     # a quality can carry only dead mirrors (HTML interstitials, expired
     # tokens), so probe every resolved quality before declaring the movie dead
-    q = best = total = note = None
+    q, good = None, []
     for cand_q in chosen["qualities"][:4]:
-        link, total, note = first_file_link(cand_q["links"])
-        if link:
-            q, best = cand_q, link
+        good = probe_links(cand_q["links"])
+        if good:
+            q = cand_q
             break
-    if not best:
-        rep["errors"].append(note or "no quality produced a real file link")
+    if not q:
+        rep["errors"].append("no link answered with a real file size")
         return finish(rep, a)
 
     rep.update(page=chosen["page"], match=chosen["match"]["title"],
@@ -194,13 +198,11 @@ def main():
                quality_label=q["label"], quality_server=q["server"],
                resolved_via=q.get("resolved_via"),
                size_label=parse_size_label(q["label"]),
-               links=len(q["links"]))
+               links=len(q["links"]), probed_good=len(good),
+               server_total=good[0]["total"],
+               server_total_note=good[0]["note"])
 
-    rep["server_total"] = total
-    rep["server_total_note"] = note
-    if not total:
-        rep["errors"].append("could not establish the expected file size")
-        return finish(rep, a)
+    total = good[0]["total"]
     if total > max_bytes:
         rep["errors"].append(f"file is {total / 1024**3:.1f} GiB, over the "
                              f"{a.max_gb:.1f} GiB cap")
@@ -214,29 +216,54 @@ def main():
                                  f"server total {total} - wrong file?")
             return finish(rep, a)
 
-    filename = filename_from_response(best["url"])
-    mirrors = agent.mirror_urls(q["links"], best["url"])
-    path = os.path.join(a.output, filename)
-    rep.update(file=path, filename=filename, mirrors=len(mirrors))
-
     if a.dry_run:
-        rep["ok"] = True
+        best = good[0]["link"]
+        rep.update(file=os.path.join(a.output,
+                                     filename_from_response(best["url"])),
+                   filename=filename_from_response(best["url"]),
+                   mirrors=len(agent.mirror_urls(q["links"], best["url"])),
+                   ok=True)
         return finish(rep, a)
 
-    rc, secs = aria2(best["url"], mirrors, a.output, filename,
-                     chosen["page"], a.conns, a.split,
-                     single_stream="ignored Range" in (note or ""))
-    rep.update(aria2_rc=rc, seconds=round(secs, 1))
-    size = os.path.getsize(path) if os.path.exists(path) else 0
-    rep.update(downloaded=size,
-               speed_mib_s=round(size / 1024 ** 2 / secs, 1) if secs and size else 0)
-    if rc != 0:
-        rep["errors"].append(f"aria2c exited {rc}")
-    if size != total:
-        rep["errors"].append(f"size {size} != server total {total} "
-                             "(truncated or wrong file)")
-    if rep["errors"]:
+    # try up to three probed-good links: a token can die between probe and GET
+    attempts, done = [], None
+    for g in good[:3]:
+        link, total, note = g["link"], g["total"], g["note"]
+        filename = filename_from_response(link["url"])
+        path = os.path.join(a.output, filename)
+        for leftover in (path, path + ".aria2"):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+        mirrors = agent.mirror_urls(q["links"], link["url"])
+        rc, secs = aria2(link["url"], mirrors, a.output, filename,
+                         chosen["page"], a.conns, a.split,
+                         single_stream="ignored Range" in (note or ""))
+        size = os.path.getsize(path) if os.path.exists(path) else 0
+        att = {"name": link["name"], "url": link["url"][:90], "aria2_rc": rc,
+               "size": size, "expected": total,
+               "speed_mib_s": round(size / 1024 ** 2 / secs, 1) if secs and size else 0}
+        attempts.append(att)
+        if rc == 0 and size == total:
+            done = dict(att, path=path, filename=filename, seconds=round(secs, 1))
+            break
+        if os.path.exists(path):
+            os.remove(path)
+    rep["attempts"] = attempts
+    if not done:
+        last = attempts[-1]
+        rep.update(aria2_rc=last["aria2_rc"], downloaded=last["size"],
+                   speed_mib_s=last["speed_mib_s"], server_total=last["expected"])
+        rep["errors"].append(f"aria2c failed on all {len(attempts)} link(s) "
+                             f"(last rc {last['aria2_rc']}, {last['size']} of "
+                             f"{last['expected']} bytes)")
         return finish(rep, a)
+
+    rep.update(file=done["path"], filename=done["filename"],
+               aria2_rc=0, seconds=done["seconds"],
+               downloaded=done["size"], speed_mib_s=done["speed_mib_s"],
+               server_total=done["expected"], mirrors=len(mirrors))
+    path = done["path"]
+    total = done["expected"]
 
     vjson = os.path.join(a.output, ".verify.json")
     vr = subprocess.call([sys.executable, os.path.join(HERE, "verify_movie.py"),

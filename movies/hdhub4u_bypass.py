@@ -534,9 +534,9 @@ def pick_best(links):
     """Prefer a direct Cloudflare R2 presigned link, then FSL, then others."""
     # direct file hosts first; pixel.hubcloud is only an interstitial that
     # expand_links() replaces with the real URL, so it ranks last.
-    order = ("r2.cloudflarestorage.com", "r2.dev", "workers.dev",
+    order = ("r2.cloudflarestorage.com", "r2.dev",
              "googleusercontent.com", "pixeldrain.dev/api", "drive.google.com",
-             "t3dl.php", "fuckingfast", "pixel.hubcloud")
+             "workers.dev", "t3dl.php", "fuckingfast", "pixel.hubcloud")
     for needle in order:
         for l in links:
             if needle in l["url"]:
