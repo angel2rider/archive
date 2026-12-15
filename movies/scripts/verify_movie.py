@@ -77,12 +77,20 @@ def probe(path):
         return None, str(e)
 
 
+# The null muxer complains about timestamps that are fine for playback; only
+# lines that indicate real decode trouble should fail the check.
+BENIGN_DECODE_NOISE = re.compile(
+    r"non monotonically increasing dts|Application provided invalid", re.I)
+
+
 def decode_window(path, start, dur, timeout=900):
     """Decode `dur` seconds from `start`; returns (ok, error_count, sample_err)."""
     r = run(["ffmpeg", "-v", "error", "-nostdin", "-ss", str(start), "-t", str(dur),
              "-i", path, "-map", "0:v:0", "-f", "null", "-"], timeout=timeout)
-    err = (r.stderr or "").strip()
-    return r.returncode == 0 and not err, (0 if not err else len(err.splitlines())), err[:400]
+    errs = [l for l in (r.stderr or "").splitlines()
+            if l.strip() and not BENIGN_DECODE_NOISE.search(l)]
+    err = "\n".join(errs).strip()
+    return r.returncode == 0 and not errs, len(errs), err[:400]
 
 
 def main():
