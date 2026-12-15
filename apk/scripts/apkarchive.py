@@ -298,10 +298,12 @@ class LocalBackend:
         with db() as c:
             for v in variants:
                 c.execute(
-                    "INSERT INTO files(app_id,label,url,referer,status,created_at,updated_at) "
-                    "VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
-                    "url=excluded.url, referer=excluded.referer, updated_at=excluded.updated_at",
-                    (app_id, v["label"][:160], v["url"], v.get("referer"), now(), now()))
+                    "INSERT INTO files(app_id,label,url,referer,sha256,status,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
+                    "url=excluded.url, referer=excluded.referer, sha256=excluded.sha256, "
+                    "updated_at=excluded.updated_at",
+                    (app_id, v["label"][:160], v["url"], v.get("referer"),
+                     v.get("sha256"), now(), now()))
             c.execute("UPDATE apps SET status='ready', last_error=NULL, updated_at=? WHERE id=?",
                       (now(), app_id))
             c.commit()
@@ -442,8 +444,8 @@ class RemoteBackend:
         self._app("/apps/no-files", app_id, max_attempts=max_attempts)
 
     def app_resolved(self, app_id, variants):
-        files = [{"label": v["label"], "url": v["url"], "referer": v.get("referer")}
-                 for v in variants]
+        files = [{"label": v["label"], "url": v["url"], "referer": v.get("referer"),
+                  "sha256": v.get("sha256")} for v in variants]
         return self._app("/apps/resolved", app_id, files=files)["files"]
 
     def find_dup(self, sha256, exclude_id):
@@ -785,10 +787,77 @@ def resolve_modsdl(source: str, url: str, max_variants: int) -> list[dict]:
     return files[:max_variants]
 
 
+_FDROID_INDEX = None
+_FDROID_INDEX_FAILED_AT = 0.0
+_FDROID_INDEX_LOCK = threading.Lock()
+
+
+def _fdroid_index() -> dict | None:
+    """Suggested-version map for every F-Droid package from one index fetch.
+
+    Replaces 5,145 per-package API calls (seconds of latency each, and they
+    hammer f-droid.org from the worker IP) with a single index-v1 download.
+    Returns None on failure (10-min cooldown) so callers fall back to the API.
+    """
+    global _FDROID_INDEX, _FDROID_INDEX_FAILED_AT
+    if _FDROID_INDEX is not None:
+        return _FDROID_INDEX
+    with _FDROID_INDEX_LOCK:
+        if _FDROID_INDEX is not None:
+            return _FDROID_INDEX
+        if time.time() - _FDROID_INDEX_FAILED_AT < 600:
+            return None
+        try:
+            r = _session().get("https://f-droid.org/repo/index-v1.json", timeout=300,
+                               headers={"User-Agent": UA})
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            d = json.loads(r.content)
+        except Exception as e:
+            _FDROID_INDEX_FAILED_AT = time.time()
+            log(f"  fdroid: index fetch failed ({type(e).__name__}: {e}); "
+                "falling back to per-package API")
+            return None
+        out = {}
+        pkgs = d.get("packages") or {}
+        for app in d.get("apps") or []:
+            pkg = app.get("packageName")
+            versions = pkgs.get(pkg) or []
+            if not pkg or not versions:
+                continue
+            try:
+                want = int(app.get("suggestedVersionCode"))
+            except Exception:
+                want = None
+            chosen = next((v for v in versions if v.get("versionCode") == want), None)
+            if chosen is None:
+                chosen = max(versions, key=lambda v: v.get("versionCode") or 0)
+            out[pkg] = {
+                "versionName": str(chosen.get("versionName") or chosen.get("versionCode")),
+                "apkName": chosen.get("apkName") or f"{pkg}_{chosen.get('versionCode')}.apk",
+                "size": chosen.get("size"),
+                "sha256": chosen.get("hash") if chosen.get("hashType") == "sha256" else None,
+            }
+        del d
+        _FDROID_INDEX = out
+        log(f"  fdroid: index loaded ({len(out)} packages, sha256 hints enabled)")
+        return out
+
+
 def resolve_fdroid(url: str, max_variants: int) -> list[dict]:
     import apkdl
     import modsdl
     pkg = unquote(url.rstrip("/").rsplit("/", 1)[-1])
+    idx = _fdroid_index()
+    if idx is not None:
+        ent = idx.get(pkg)
+        if ent is None:
+            raise modsdl.EmptyApp(f"fdroid: no such package {pkg}")
+        vn = ent["versionName"].replace("/", "-")
+        return [{"label": f"v{vn}.apk",
+                 "url": f"https://f-droid.org/repo/{ent['apkName']}",
+                 "referer": url, "filetype": "apk",
+                 "size_hint": ent["size"], "sha256": ent["sha256"]}]
     s = apkdl.session()
     r = s.get(f"https://f-droid.org/api/v1/packages/{pkg}", timeout=30,
               headers={"User-Agent": UA, "Accept": "application/json"})
@@ -1175,6 +1244,7 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
 
     out["resolved"] = len(variants)
     files = BACKEND.app_resolved(app_id, variants)
+    sizes_by_label = {v["label"][:160]: v.get("size_hint") for v in variants}
 
     ok_files = 0
     for f in files:
@@ -1191,6 +1261,22 @@ def process_app(row, max_variants: int, upload: bool, keep: bool,
                 waited += 5
             if disk_free() < MIN_FREE:
                 raise AbortRun("disk guard: under 2 GiB free")
+        if f["sha256"]:
+            # Resolver supplied a sha256 (e.g. F-Droid index): if the bucket
+            # state already has these bytes under another file, skip the
+            # download entirely.
+            try:
+                pre_dup = BACKEND.find_dup(f["sha256"], f["id"])
+            except Exception:
+                pre_dup = None
+            if pre_dup:
+                want = sizes_by_label.get(f["label"])
+                log(f"    duplicate of file {pre_dup} (pre-known sha256); "
+                    "not downloading")
+                BACKEND.file_done(f["id"], "dup", want or 0, f["sha256"], None, None)
+                budget.add(want or 0)
+                ok_files += 1
+                continue
         try:
             dest = WORK / src / f"{app_id}-{safe_name(f['label'], 120)}"
             if not dest.suffix:

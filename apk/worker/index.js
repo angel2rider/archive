@@ -262,16 +262,18 @@ async function appResolved(db, body) {
   await checkLease(db, body.app_id, body.lease_id, body.worker);
   const t = now();
   const stmts = (body.files || []).map((v) => db.prepare(
-    "INSERT INTO files(app_id,label,url,referer,status,created_at,updated_at) "
-    + "VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
-    + "url=excluded.url, referer=excluded.referer, updated_at=excluded.updated_at"
-  ).bind(body.app_id, String(v.label).slice(0, 160), v.url, v.referer ?? null, t, t));
+    "INSERT INTO files(app_id,label,url,referer,sha256,status,created_at,updated_at) "
+    + "VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
+    + "url=excluded.url, referer=excluded.referer, sha256=excluded.sha256, "
+    + "updated_at=excluded.updated_at"
+  ).bind(body.app_id, String(v.label).slice(0, 160), v.url, v.referer ?? null,
+         v.sha256 ?? null, t, t));
   if (stmts.length) await db.batch(stmts);
   await db.prepare(
     "UPDATE apps SET status='ready', last_error=NULL, updated_at=? WHERE id=?"
   ).bind(t, body.app_id).run();
   const { results } = await db.prepare(
-    "SELECT id, label, url, referer, status FROM files WHERE app_id=? "
+    "SELECT id, label, url, referer, sha256, status FROM files WHERE app_id=? "
     + "AND status='pending' ORDER BY id"
   ).bind(body.app_id).all();
   return { files: results };

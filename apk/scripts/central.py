@@ -323,18 +323,19 @@ class Store:
         self._check_lease(c, body["app_id"], body.get("lease_id"), body.get("worker"))
         for v in body.get("files") or []:
             c.execute(
-                "INSERT INTO files(app_id,label,url,referer,status,created_at,updated_at) "
-                "VALUES(?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
-                "url=excluded.url, referer=excluded.referer, updated_at=excluded.updated_at",
+                "INSERT INTO files(app_id,label,url,referer,sha256,status,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,'pending',?,?) ON CONFLICT(app_id,label) DO UPDATE SET "
+                "url=excluded.url, referer=excluded.referer, sha256=excluded.sha256, "
+                "updated_at=excluded.updated_at",
                 (body["app_id"], v["label"][:160], v["url"], v.get("referer"),
-                 now(), now()))
+                 v.get("sha256"), now(), now()))
         c.execute("UPDATE apps SET status='ready', last_error=NULL, updated_at=? "
                   "WHERE id=?", (now(), body["app_id"]))
         c.commit()
         rows = c.execute("SELECT * FROM files WHERE app_id=? AND status='pending' "
                          "ORDER BY id", (body["app_id"],)).fetchall()
-        return {"files": [{k: r[k] for k in ("id", "label", "url", "referer", "status")}
-                          for r in rows]}
+        return {"files": [{k: r[k] for k in ("id", "label", "url", "referer", "sha256",
+                                                  "status")} for r in rows]}
 
     def file_dup(self, c, body):
         row = c.execute("SELECT id FROM files WHERE sha256=? AND status='done' AND id!=?",

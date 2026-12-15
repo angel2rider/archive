@@ -96,7 +96,7 @@ an1/liteapks/apkvision remain the fast lane (~160 MB/s aggregate).
 | modyolo | `/apps/page/N` | direct anchors | **only with a residential proxy** |
 | 5play | `/en/android/apps/page/N` (24/page) | download page -> R2/5playdisk link | yes |
 | androeed | `sitemap-apps-N.xml` (250 apps/page) | `/download?id` -> p.androeed.io token | yes |
-| fdroid | `sitemap.xml` (5,145 packages, one fetch) | `api/v1` suggested version -> `repo/` APK (direct) | yes |
+| fdroid | `sitemap.xml` (5,145 packages, one fetch) | `index-v1.json` (cached per process, sha256 hints) -> `repo/` APK (direct) | yes |
 
 5play and androeed are cookie-free and serve Range-capable files. Their
 catalogs are large (5play ~1,080 apps + ~28k games; androeed 22,133 apps),
