@@ -102,3 +102,22 @@ HubCloud buttons on the Thunderbolts page, all `206` + Matroska magic:
   nothing in the chain is IP-bound: every step is a stateless GET with a static UA.
 * Sizes here are large (6–50 GiB per release); the pipeline should pick by the
   catalogue's resolution and the disk budget, not take the first button.
+
+## Update 2026-12-15: final hosts beyond R2
+
+Measured while building the CI download test
+(`movies/scripts/ci_hdhub_download.py`): the generate page is not limited to
+R2 URLs.
+
+| anchor | target | notes |
+|---|---|---|
+| `Download File [6.93 GB]` | `*.workers.dev` | direct file, Range-capable, real filename in the path |
+| `Download [Server : 10Gbps]` | `pixel\|gpdl.hubcloud.mov/?id=...` | interstitial: 302s to a generator page whose `?link=` parameter is the real file (often `video-downloads.googleusercontent.com`) |
+| `Download [MGT Server]` | `transfer.it/t/...` | third-party host, HTML landing page |
+
+`video-downloads.googleusercontent.com` ignores Range: it answers `200` with
+the full length, so the download is single-stream and parallel connections
+only earn `429`. Greenmotors `?id=` handles decode client-side
+(`scripts/gmdecrypt.py`) to their destination - sometimes
+`hubcloud.mov/drive/<id>`, sometimes an `hblinks.lol/archives/<n>` mirror
+page - so the mediator timer is never needed.

@@ -12,8 +12,9 @@ The chain on the site:
                 ->  final direct links             (R2 presigned, Pixeldrain, ...)
 
 This script talks to those same endpoints directly, so no timer ever runs.
-For the obfuscated greenmotors/hubcdn redirects it falls back to the public
-HUBLinks archive (hblinks.lol) which lists the same HubCloud links.
+Obfuscated greenmotors handles are decoded client-side (scripts/gmdecrypt.py)
+to their hub or HUBLinks page first; only when that fails does it fall back
+to searching the public HUBLinks archive (hblinks.lol).
 
 Usage:
     python3 hdhub4u_bypass.py -l <movie-url>                 # list qualities + direct links

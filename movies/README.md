@@ -191,16 +191,19 @@ greenmotors.club/?id=...  ->  greenmotors.cc/homelander/  (mediator)
                           ->  hblinks.lol/archives/XXXXX   (the mirrors page)
 ```
 
-The script skips that timer too: it never opens greenmotors at all. It searches
-the public HUBLinks archive for the movie, picks the mirror page by quality and
-verifies it by comparing the expected file size in the movie-page label
+The script skips that timer too: it fetches the greenmotors page once only to
+read its session token, then decodes the handle client-side
+(`scripts/gmdecrypt.py`) into its destination (a hub page, or the HUBLinks
+mirror page) and resolves that. Only if the decode fails does it fall back to
+searching the public HUBLinks archive, picking the mirror page by quality and
+verifying it by comparing the expected file size in the movie-page label
 (e.g. `[1.3GB]`) with the real `File Size` shown on the HubCloud page.
 
 The script skips all of that by calling the same endpoints directly:
 
 1. Parses the movie page and lists every quality.
 2. For **hubdrive** links it fetches the page, pulls the hidden `hubcloud.mov/drive` link, then the hidden `gamerxyt` link, then extracts the final direct links — no page timer is ever executed.
-3. For **greenmotors/hubcdn** links (obfuscated JavaScript redirects) it uses the public HUBLinks archive (`hblinks.lol` WordPress API) to find the same movie/quality, then resolves its HubCloud links the same way.
+3. For **greenmotors** links it decodes the obfuscated handle client-side to its destination hub/archive page (no timer); **hubcdn** and anything still unresolved fall back to the public HUBLinks archive (`hblinks.lol` WordPress API), matched by title and quality.
 4. Downloads with **aria2c, 16 connections** (≈100 MB/s on Cloudflare R2) with automatic resume, or falls back to `curl`.
 
 ### Install
@@ -276,7 +279,7 @@ How it skips the timers:
 | hubdrive.blog (6 s timer) | reads the hidden HubCloud link from the page HTML |
 | hubcloud (loading timer) | reads the hidden gamerxyt link from the page HTML |
 | gamerxyt (Generate link) | parses the final R2/Pixeldrain links from the HTML |
-| greenmotors mediator (5 s countdown) | never visits greenmotors — finds the mirror page on hblinks.lol and verifies it by file size |
+| greenmotors mediator (5 s countdown) | reads the page once for its token, decodes the handle client-side; falls back to searching hblinks.lol and verifying by file size |
 
 Speed: every quality resolves concurrently (pool of 6), identical URLs are fetched once, the archive search starts the moment the page loads, and there are no artificial delays. A typical 9-quality movie page resolves in ~2–6 s wall clock (each row's time is shown), instead of 15–20 s of sequential timer pages.
 
@@ -287,8 +290,9 @@ Speed: every quality resolves concurrently (pool of 6), identical URLs are fetch
 | **T3 Server** | `hubcloud.mov/drive/t3dl.php?id=...` | intermediate, one more redirect |
 | **FSLv2 Server** | Cloudflare R2 presigned URL | direct file, 5 h expiry, fastest |
 | **FSL Server** | Cloudflare R2 presigned URL | direct file, 8 h expiry |
-| **PixelServer** | pixeldrain.dev | third-party host |
-| **10Gbps Server** | pixel.hubcloud.mov | third-party host |
+| **PixelServer** | pixeldrain.dev | third-party host; `/u/<id>` is an expired-token decoy, converted to the API URL |
+| **10Gbps Server** | pixel.hubcloud.mov | interstitial; followed automatically to the real file (often Google-hosted) |
+| **Download File** | `*.workers.dev` | direct file, Range-capable |
 | **Buzz Server** | fuckingfast.net | third-party host |
 
 The downloader automatically prefers **FSLv2 → FSL** (direct R2 links), because they resume and saturate a connection with aria2c.
@@ -299,7 +303,8 @@ The downloader automatically prefers **FSLv2 → FSL** (direct R2 links), becaus
 - The 480p `hubcdn.club` option sometimes has no archive match; use 720p/1080p/4K instead.
 - R2 presigned links sign the HTTP method, so `HEAD` requests fail — use a ranged `GET` (or just download).
 - Output goes to `./downloads` (`-o` to change).
-- `hblinks.lol` search is only used for the obfuscated greenmotors/hubcdn links; hubdrive links resolve directly.
+- `hblinks.lol` search is the fallback for greenmotors/hubcdn links that cannot be decoded; hubdrive links resolve directly.
+- The Google-hosted mirrors ignore Range: they download single-stream, and parallel connections only earn HTTP 429s.
 
 ---
 

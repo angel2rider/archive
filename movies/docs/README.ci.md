@@ -54,3 +54,24 @@ python3 movies/scripts/verify_movie.py downloads/*/*.mkv
 ```
 
 The challenge solver needs Chrome (macOS/Linux); on a headless box run it under `xvfb-run`.
+
+## HDHub4u download test
+
+`.github/workflows/hdhub-download-test.yml` (`workflow_dispatch`) proves the
+HDHub4u chain end-to-end on real runners, one matrix job per movie
+(`movies/scripts/ci_hdhub_download.py`):
+
+1. title search -> live domain (`domains.json` first) -> movie page
+2. every quality resolved; each link probed with a 1-byte Range GET and the
+   first real file chosen (dead mirrors and HTML interstitials are skipped)
+3. aria2c at max settings: 16 connections/server, 32 splits, every mirror of
+   the file; single stream when the host ignores Range
+4. `verify_movie.py`: downloaded size == the server's Content-Range total,
+   Matroska, runtime, decode samples at intro/middle/ending, sha256
+5. JSON report + log uploaded as artifacts, file deleted
+
+```bash
+gh workflow run hdhub-download-test \
+  -f movies="Prey 2022,Thunderbolts 2025,Kalki 2898 AD" \
+  -f quality=1080p -f max_gb=8 -f conns=16 -f split=32
+```

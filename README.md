@@ -22,7 +22,7 @@ apk/         APK archiver
   docs/      source chains + operations
   scripts/   archiver + per-site resolvers
 mediares/    package + CLI
-.github/     apk-archive.yml (daily), download-test.yml (manual)
+.github/     apk-archive.yml (daily), download-test.yml + hdhub-download-test.yml (manual)
 ```
 
 ## Setup
@@ -42,6 +42,10 @@ python3 -m venv .venv
   `HF_BUCKET` repo variable. State is committed back to `apk/archive/`.
 - **download-test** — manual end-to-end movie check on a runner (Cloudflare
   solve → download → ffprobe decode → delete). Runs from `movies/`.
+- **hdhub-download-test** — manual end-to-end HDHub4u check as a matrix of
+  movie titles: timerless resolve, aria2c at max connections, then verified
+  as complete playable films and deleted. Runs from `movies/`; see
+  `movies/docs/README.ci.md`.
 
 ## Notes
 
