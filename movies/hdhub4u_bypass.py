@@ -33,7 +33,8 @@ import argparse
 import subprocess
 import shutil
 from difflib import SequenceMatcher
-from urllib.parse import urlparse, quote, unquote
+from html import unescape as html_unescape
+from urllib.parse import urlparse, parse_qs, quote, unquote
 
 try:
     import curl_cffi.requests as requests
@@ -142,18 +143,21 @@ class HDHub4u:
         return gen, parse_hubcloud_size(r.text)
 
     def extract_final_links(self, html):
-        """Pull every 'Download [X Server]' anchor out of a gamerxyt page."""
+        """Pull every download anchor out of a gamerxyt page."""
         links = []
         for m in re.finditer(r'<a\s+((?:(?!</a>).)*?)>(.*?)</a>', html, re.S | re.I):
             attrs, inner = m.group(1), m.group(2)
             href = re.search(r'href="([^"]+)"', attrs)
-            name = re.search(r'Download\s*\[([^\]]+)\]', inner, re.I)
-            if not href or not name:
+            if not href:
                 continue
-            url = href.group(1)
-            if url.startswith("javascript"):
+            url = html_unescape(href.group(1)).strip()
+            if url.startswith("javascript") or is_decoy(url):
                 continue
-            links.append({"name": re.sub(r'\s+', ' ', name.group(1)).strip(), "url": url})
+            text = clean_text(inner)
+            name = re.search(r'Download\s*\[([^\]]+)\]', text, re.I)
+            links.append({"name": (name.group(1).strip() if name
+                                   else text[:40] or "link"),
+                          "url": normalize_host_url(url)})
         return links
 
     def resolve_final(self, hubcloud_url):
@@ -164,26 +168,54 @@ class HDHub4u:
     def resolve_gen(self, gen, referer):
         if not gen:
             return []
-        if gen == referer:
-            r = self.get(gen)
-            return self.extract_final_links(r.text) if r else []
-        r = self.get(gen, referer=referer)
+        r = self.get(gen) if gen == referer else self.get(gen, referer=referer)
         if not r:
             return []
-        links = self.extract_final_links(r.text)
-        # Keep only entries that actually point at a file / file host.
-        keep = []
+        return self.expand_links(self.extract_final_links(r.text))
+
+    def expand_links(self, links):
+        """Follow interstitial mirrors (PixelServer / 10Gbps) to the real file."""
+        out, seen = [], set()
         for l in links:
-            u = l["url"]
-            # pixeldrain.dev/u/<ref> is NOT a file link: HubCloud renders it INSTEAD of a
-            # signed URL when the token is dead, so keeping it turns an expiry into a 404.
-            if any(k in u for k in ("pixeldrain",)) and "pixeldrain.dev/u/" in u:
+            urls = ([x["url"] for x in self.follow_interstitial(l["url"])]
+                    if is_interstitial(l["url"]) else [l["url"]])
+            for u in urls:
+                if u in seen:
+                    continue
+                seen.add(u)
+                out.append({"name": l["name"], "url": u})
+        return out
+
+    def follow_interstitial(self, url):
+        """The 10Gbps/PixelServer hop carries the real file URL.
+
+        It 302s to a generator page whose ?link= parameter is the file, and
+        the page HTML assigns that same parameter to its download button.
+        """
+        r = self.get(url)
+        if not r:
+            return []
+        raw = list(parse_qs(urlparse(r.url).query).get("link") or [])
+        raw += re.findall(r'https?://[^"\'<>\s]+', html_unescape(r.text))
+        out, seen = [], set()
+        for link in raw:
+            u = normalize_host_url(link.rstrip(",);"))
+            if u in seen or is_decoy(u) or not is_file_host(u):
                 continue
-            if any(k in u for k in ("r2.cloudflarestorage.com", "r2.dev",
-                                    "pixeldrain", "fuckingfast", "pixel.hubcloud",
-                                    "t3dl.php", "drive.google")):
-                keep.append(l)
-        return keep
+            seen.add(u)
+            out.append({"name": "interstitial", "url": u})
+        return out
+
+    def extract_page_file_links(self, html):
+        """Direct file links embedded in a landing page (pixeldrain, GDrive...)."""
+        out, seen = [], set()
+        for m in re.finditer(r'https?://[^"\'<>\s]+', html_unescape(html or "")):
+            u = normalize_host_url(m.group(0).rstrip(",);"))
+            if u in seen or is_decoy(u) or not is_file_host(u):
+                continue
+            seen.add(u)
+            out.append({"name": "direct", "url": u})
+        return out
 
     def hubcdn_to_hubcloud(self, file_url):
         """hubcdn.club may hide the hubcloud link behind a JS redirect; unfollow it."""
@@ -290,6 +322,10 @@ class HDHub4u:
             hub = self.hubdrive_to_hubcloud(href)
             if hub:
                 return "hubdrive", self.resolve_final(hub)
+            page = self.get(href)
+            direct = self.extract_page_file_links(page.text) if page else []
+            if direct:
+                return "hubdrive-direct", self.expand_links(direct)
 
         if "hubcloud" in host:
             return "hubcloud", self.resolve_final(href)
@@ -298,8 +334,36 @@ class HDHub4u:
             hub = self.hubcdn_to_hubcloud(href)
             if hub:
                 return "hubcdn", self.resolve_final(hub)
+            page = self.get(href)
+            direct = self.extract_page_file_links(page.text) if page else []
+            if direct:
+                return "hubcdn-direct", self.expand_links(direct)
 
-        # greenmotors (obfuscated JS redirect) and any fallback -> HUBLinks archive
+        if "greenmotors" in host:
+            # the ?id= blob decodes client-side (scripts/gmdecrypt.py), so the
+            # hub page can be reached without ever running the timer
+            dest = None
+            try:
+                dest = _gmdecode(href)
+            except Exception:
+                dest = None
+            if dest:
+                if "hblinks." in dest or "/archives/" in dest:
+                    hub = self.archive_to_hubcloud(dest)
+                    if hub:
+                        return "greenmotors", self.resolve_final(hub)
+                if "hubcloud" in dest:
+                    return "greenmotors", self.resolve_final(dest)
+                hub = (self.hubdrive_to_hubcloud(dest)
+                       if "hubdrive" in dest else None)
+                if hub:
+                    return "greenmotors", self.resolve_final(hub)
+                page = self.get(dest)
+                direct = self.extract_page_file_links(page.text) if page else []
+                if direct:
+                    return "greenmotors-direct", self.expand_links(direct)
+
+        # anything unresolved -> HUBLinks archive
         return self.resolve_via_archive(movie_title, opt["label"], cache)
 
     # -------------------------------------------------------------- download
@@ -354,6 +418,52 @@ def normalize_title(title):
     t = re.sub(r'\s*\(\s*$', '', t)
     t = re.sub(r'[\s(\-:]+$', '', t)
     return t
+
+
+# hosts that can serve the actual file bytes (or a redirect to them)
+FILE_HOST_HINTS = ("r2.cloudflarestorage.com", "r2.dev", "workers.dev",
+                   "googleusercontent.com", "drive.google.com", "pixeldrain",
+                   "fuckingfast.co", "t3dl.php")
+
+# links that are UI/navigation, never the file
+DECOY_HINTS = ("t.me/", "telegram", "tinyurl.com", "hubcloud.fans",
+               "hdhub4u.ms", "/drive/admin", "one.one.one.one",
+               "google.com/search", "youtube.com", "youtu.be",
+               "hubcloud.mov/tg/")
+
+
+def _gmdecode(href):
+    """Decode a greenmotors handle with scripts/gmdecrypt.py (static cipher)."""
+    scripts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import gmdecrypt
+    return gmdecrypt.decode(href)
+
+
+def is_interstitial(url):
+    """PixelServer/10Gbps-style hubcloud.mov landing pages (not /drive/)."""
+    p = urlparse(url)
+    return p.netloc.endswith("hubcloud.mov") and not p.path.startswith("/drive")
+
+
+def is_file_host(url):
+    return any(k in url for k in FILE_HOST_HINTS)
+
+
+def is_decoy(url):
+    return any(k in url.lower() for k in DECOY_HINTS)
+
+
+def normalize_host_url(url):
+    """pixeldrain /u/<id> -> API file URL; Google Drive view -> direct download."""
+    m = re.search(r'pixeldrain\.(?:dev|com)/u/([A-Za-z0-9]+)', url)
+    if m:
+        return f"https://pixeldrain.dev/api/file/{m.group(1)}?download"
+    m = re.search(r'drive\.google\.com/file/d/([A-Za-z0-9_-]+)', url)
+    if m:
+        return f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+    return url
 
 
 def title_matches(query, candidate, threshold=0.8):
@@ -415,10 +525,11 @@ def filename_from_response(url):
 
 def pick_best(links):
     """Prefer a direct Cloudflare R2 presigned link, then FSL, then others."""
-    # pixeldrain.dev/u/ is the expired-token decoy (see extract_final_links), so it ranks
-    # last: an R2 URL is always preferable and its absence means "re-mint", not "use this".
-    order = ("r2.cloudflarestorage.com", "r2.dev", "t3dl.php", "pixel.hubcloud",
-             "fuckingfast", "pixeldrain")
+    # direct file hosts first; pixel.hubcloud is only an interstitial that
+    # expand_links() replaces with the real URL, so it ranks last.
+    order = ("r2.cloudflarestorage.com", "r2.dev", "workers.dev",
+             "googleusercontent.com", "pixeldrain.dev/api", "drive.google.com",
+             "t3dl.php", "fuckingfast", "pixel.hubcloud")
     for needle in order:
         for l in links:
             if needle in l["url"]:
