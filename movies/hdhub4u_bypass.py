@@ -154,11 +154,18 @@ class HDHub4u:
             url = html_unescape(href.group(1)).strip()
             if url.startswith("javascript") or is_decoy(url):
                 continue
+            u = normalize_host_url(url)
+            p = urlparse(u)
+            # A bare host root (e.g. the "link" anchor -> https://snvhost.com/)
+            # is a homepage, never a file. Keep query-carrying roots: the
+            # hubcloud interstitials look like https://pixel.hubcloud.mov/?id=...
+            if p.path in ("", "/") and not p.query:
+                continue
             text = clean_text(inner)
             name = re.search(r'Download\s*\[([^\]]+)\]', text, re.I)
             links.append({"name": (name.group(1).strip() if name
                                    else text[:40] or "link"),
-                          "url": normalize_host_url(url)})
+                          "url": u})
         return links
 
     def resolve_final(self, hubcloud_url):
