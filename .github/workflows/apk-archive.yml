@@ -10,7 +10,7 @@ name: apk-archive
 
 on:
   schedule:
-    - cron: "17 */6 * * *"      # four runs a day, 80 GiB cap each
+    - cron: "17 */3 * * *"      # eight runs a day, 80 GiB cap each (denser = less idle-looking gaps; GH cron can lag hours)
   workflow_dispatch:
     inputs:
       sources:
