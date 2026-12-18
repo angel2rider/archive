@@ -17,12 +17,32 @@ class ApiError extends Error {
 
 async function reap(db) {
   const t = now();
+  // Batch leases live in a one-row-per-claim table: expiry is a single
+  // DELETE plus per-app clears, and heartbeat costs one write per batch
+  // instead of one per app (see heartbeat below).
+  const { results } = await db.prepare(
+    "SELECT lease_id FROM leases WHERE expires_at<?"
+  ).bind(t).all();
+  for (const chunk of chunkList(results.map((r) => r.lease_id), 90)) {
+    await db.prepare(
+      `UPDATE apps SET lease_id=NULL, lease_owner=NULL, lease_expires_at=NULL,
+       status=CASE WHEN EXISTS(SELECT 1 FROM files f WHERE f.app_id=apps.id
+         AND f.status='pending') THEN 'ready' ELSE 'new' END, updated_at=?
+       WHERE lease_id IN (${chunk.map(() => "?").join(",")})
+         AND status IN ('leased','ready')`
+    ).bind(t, ...chunk).run();
+  }
+  if (results.length) {
+    await db.prepare("DELETE FROM leases WHERE expires_at<?").bind(t).run();
+  }
+  // Legacy leases claimed before the leases table existed.
   await db.prepare(
     `UPDATE apps SET lease_id=NULL, lease_owner=NULL, lease_expires_at=NULL,
      status=CASE WHEN EXISTS(SELECT 1 FROM files f WHERE f.app_id=apps.id
        AND f.status='pending') THEN 'ready' ELSE 'new' END, updated_at=?
      WHERE lease_id IS NOT NULL AND lease_expires_at IS NOT NULL
-       AND lease_expires_at<? AND status IN ('leased','ready')`
+       AND lease_expires_at<? AND status IN ('leased','ready')
+       AND lease_id NOT IN (SELECT lease_id FROM leases)`
   ).bind(t, t).run();
 }
 
@@ -189,16 +209,32 @@ async function claim(db, body) {
       if (changes(res[j]) === 1) apps.push({ ...r, status: "leased" });
     });
   }
+  if (!dry && apps.length) {
+    const t = now();
+    await db.prepare(
+      "INSERT INTO leases(lease_id,owner,expires_at,created_at) VALUES(?,?,?,?) "
+      + "ON CONFLICT(lease_id) DO UPDATE SET owner=excluded.owner, "
+      + "expires_at=excluded.expires_at"
+    ).bind(leaseId, worker, t + ttl, t).run();
+  }
   return { lease_id: leaseId, apps };
 }
 
 async function heartbeat(db, body) {
   const ttl = parseInt(body.lease_seconds || 1800, 10);
+  // One write per batch (leases table), not one per app: the old per-app
+  // UPDATE rewrote ~1,000 rows every 4 minutes on beast batches and was
+  // the main D1 daily-write-quota sink after discover was fixed.
   const r = await db.prepare(
+    "UPDATE leases SET expires_at=? WHERE lease_id=? AND owner=?"
+  ).bind(now() + ttl, body.lease_id, body.worker).run();
+  if (changes(r) > 0) return { ok: true, extended: changes(r) };
+  // Legacy fallback: claim predates the leases table.
+  const legacy = await db.prepare(
     "UPDATE apps SET lease_expires_at=? WHERE lease_id=? AND lease_owner=? "
     + "AND status IN ('leased','ready')"
   ).bind(now() + ttl, body.lease_id, body.worker).run();
-  return { ok: changes(r) > 0, extended: changes(r) };
+  return { ok: changes(legacy) > 0, extended: changes(legacy) };
 }
 
 // D1 allows at most 100 bound variables per query; chunk IN lists at 90.
@@ -227,7 +263,11 @@ async function release(db, body) {
   const { results } = await db.prepare(
     "SELECT id, attempts FROM apps WHERE lease_id=? AND lease_owner=? AND lease_id IS NOT NULL"
   ).bind(body.lease_id, body.worker).all();
-  if (!results.length) return { released: 0 };
+  if (!results.length) {
+    await db.prepare("DELETE FROM leases WHERE lease_id=? AND owner=?")
+      .bind(body.lease_id, body.worker).run();
+    return { released: 0 };
+  }
   const pend = await pendingCounts(db, results.map((r) => r.id));
   const t = now();
   const stmts = results.map((r) => {
@@ -239,6 +279,8 @@ async function release(db, body) {
     ).bind(status, t, r.id);
   });
   await batched(db, stmts, 500);
+  await db.prepare("DELETE FROM leases WHERE lease_id=? AND owner=?")
+    .bind(body.lease_id, body.worker).run();
   return { released: results.length };
 }
 

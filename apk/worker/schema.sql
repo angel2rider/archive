@@ -19,6 +19,15 @@ CREATE TABLE IF NOT EXISTS apps (
     UNIQUE(source, slug)
 );
 CREATE INDEX IF NOT EXISTS idx_apps_todo ON apps(status, source, id);
+-- One row per claimed batch. Heartbeat/expiry touch this table only
+-- (1 write per heartbeat), never the per-app rows. apps.lease_expires_at
+-- is now only a legacy fallback for claims made before this table.
+CREATE TABLE IF NOT EXISTS leases (
+    lease_id   TEXT PRIMARY KEY,
+    owner      TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS files (
     id           INTEGER PRIMARY KEY,
     app_id       INTEGER NOT NULL REFERENCES apps(id),

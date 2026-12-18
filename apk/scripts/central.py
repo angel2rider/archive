@@ -79,6 +79,12 @@ CREATE TABLE IF NOT EXISTS files (
     UNIQUE(app_id, label)
 );
 CREATE INDEX IF NOT EXISTS idx_files_sha ON files(sha256, status);
+CREATE TABLE IF NOT EXISTS leases (
+    lease_id   TEXT PRIMARY KEY,
+    owner      TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS runs (
     id          INTEGER PRIMARY KEY,
     started_at  INTEGER,
@@ -139,14 +145,29 @@ class Store:
     # -- lease bookkeeping -------------------------------------------------
     def reap(self, c) -> int:
         """Return expired leases to the queue ('ready' if files are pending)."""
+        expired = [r[0] for r in c.execute(
+            "SELECT lease_id FROM leases WHERE expires_at<?", (now(),)).fetchall()]
+        n = 0
+        for i in range(0, len(expired), 400):
+            chunk = expired[i:i + 400]
+            cur = c.execute(
+                "UPDATE apps SET lease_id=NULL, lease_owner=NULL, lease_expires_at=NULL, "
+                "status=CASE WHEN EXISTS(SELECT 1 FROM files f WHERE f.app_id=apps.id "
+                "AND f.status='pending') THEN 'ready' ELSE 'new' END, updated_at=? "
+                "WHERE lease_id IN (%s) AND status IN ('leased','ready')"
+                % ",".join("?" * len(chunk)), [now(), *chunk])
+            n += cur.rowcount
+        if expired:
+            c.execute("DELETE FROM leases WHERE expires_at<?", (now(),))
         cur = c.execute(
             "UPDATE apps SET lease_id=NULL, lease_owner=NULL, lease_expires_at=NULL, "
             "status=CASE WHEN EXISTS(SELECT 1 FROM files f WHERE f.app_id=apps.id "
             "AND f.status='pending') THEN 'ready' ELSE 'new' END, updated_at=? "
             "WHERE lease_id IS NOT NULL AND lease_expires_at IS NOT NULL "
-            "AND lease_expires_at<? AND status IN ('leased','ready')",
+            "AND lease_expires_at<? AND status IN ('leased','ready') "
+            "AND lease_id NOT IN (SELECT lease_id FROM leases)",
             (now(), now()))
-        return cur.rowcount
+        return n + cur.rowcount
 
     @staticmethod
     def _clear_lease(c, app_id: int, status: str):
@@ -261,14 +282,23 @@ class Store:
                               (lease_id, worker, now() + ttl, now(), r["id"]))
                 apps.append({k: r[k] for k in
                              ("id", "source", "slug", "url", "attempts", "status")})
+        if not dry and apps:
+            c.execute("INSERT INTO leases(lease_id,owner,expires_at,created_at) "
+                      "VALUES(?,?,?,?) ON CONFLICT(lease_id) DO UPDATE SET "
+                      "owner=excluded.owner, expires_at=excluded.expires_at",
+                      (lease_id, worker, now() + ttl, now()))
         c.commit()
         return {"lease_id": lease_id, "apps": apps}
 
     def heartbeat(self, c, body):
         ttl = int(body.get("lease_seconds") or 1800)
-        cur = c.execute("UPDATE apps SET lease_expires_at=? WHERE lease_id=? "
-                        "AND lease_owner=? AND status IN ('leased','ready')",
+        # One row per batch: extending a lease is 1 write, not 1 per app.
+        cur = c.execute("UPDATE leases SET expires_at=? WHERE lease_id=? AND owner=?",
                         (now() + ttl, body.get("lease_id"), body.get("worker")))
+        if cur.rowcount == 0:  # legacy claim predating the leases table
+            cur = c.execute("UPDATE apps SET lease_expires_at=? WHERE lease_id=? "
+                            "AND lease_owner=? AND status IN ('leased','ready')",
+                            (now() + ttl, body.get("lease_id"), body.get("worker")))
         c.commit()
         return {"ok": cur.rowcount > 0, "extended": cur.rowcount}
 
@@ -284,6 +314,8 @@ class Store:
             status = "ready" if pend else ("failed" if (r["attempts"] or 0) >= max_attempts
                                             else "new")
             self._clear_lease(c, r["id"], status)
+        c.execute("DELETE FROM leases WHERE lease_id=? AND owner=?",
+                  (body.get("lease_id"), body.get("worker")))
         c.commit()
         return {"released": len(rows)}
 

@@ -181,7 +181,14 @@ CENTRAL_URL=https://your-vm:8765 CENTRAL_TOKEN=<token> \
 ```
 
 - **Claiming/resume**: `run` leases its whole batch (30 min TTL, heartbeat
-  every 4 min). Attempts, resolved files, and per-file results are reported
+  every 4 min). Lease state lives in a one-row-per-batch `leases` table, so
+  a heartbeat costs **1 write**, not 1 per app — per-app heartbeats plus
+  per-batch re-discovery were what blew D1's free daily write quota
+  (100k rows/day) on 2026-12-15. Discover is read-first (unchanged rows are
+  never rewritten) and loops discover once per invocation. Total write cost
+  per app is ~5 (claim, attempt, resolve, file result, finish), so draining
+  the remaining ~5k-app queue costs ~25k writes *in total*.
+  Attempts, resolved files, and per-file results are reported
   as they happen and are durable server-side instantly. On clean exit,
   unfinished apps are released; on a hard kill their leases expire (<=30 min)
   and they re-enter the queue as `ready` (resume pending files) or `new`.
