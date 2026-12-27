@@ -258,3 +258,22 @@ Force a full re-resolve:
 Re-upload a file that exists on disk but is missing from the bucket: put the file
 under `apk/archive/work/<source>/` and call `bucket_upload(path, key)` directly, or
 just clear the row and let the next run redo it.
+
+### Token storage (2026-12-27)
+
+The central bearer token lives OUTSIDE the repo (never commit it —
+this repo is public). Canonical copy on this machine:
+`~/.local/secure/apk-central.env` (0600, `CENTRAL_URL` + `CENTRAL_TOKEN`),
+with the bare value in `~/.local/secure/apk-central.token`. The same
+value is set as the Cloudflare Worker secret `CENTRAL_TOKEN` and the
+GitHub repo secret `CENTRAL_TOKEN` on `angel2rider/archive`. Rotate with:
+
+```bash
+TOKEN=$(openssl rand -hex 24)
+printf 'CENTRAL_TOKEN=%s\nCENTRAL_URL=https://apk-central.thegt1255.workers.dev\n' "$TOKEN" > ~/.local/secure/apk-central.env
+printf %s "$TOKEN" | (cd apk && wrangler secret put CENTRAL_TOKEN)
+gh secret set CENTRAL_TOKEN --repo angel2rider/archive --body "$TOKEN"
+```
+
+Nodes restart with `set -a; source ~/.local/secure/apk-central.env; set +a`
+before running the launcher.

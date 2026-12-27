@@ -31,3 +31,7 @@ apk/archive/*.db-wal
 # local probe captures; keep only written reports
 movies/reports/*
 !movies/reports/*.md
+# Rename-aware local token location (value lives outside the repo).
+# This file only documents WHERE the token is; the secret itself is never committed.
+apk/.central-token.local
+.local/secure/
